@@ -14,8 +14,11 @@
 /* A series' seasons run the full width of the page, from the poster's left
  * edge, below it; the Specials row (Vault Tweaks) is inside the same section
  * and comes with them. Jellyfish keeps everything in .detailPagePrimaryContent
- * right of the poster with padding-left: 20.4vw, so the section takes that
- * back as a negative margin. Only a section holding season cards: the same
+ * right of the poster with padding-left: 20.4 units of --detail-unit, so the
+ * section takes that back as a negative margin. The unit is 1vw up to a
+ * 1920px window and 19.2px above it (Jellyfish, 2026-11-18); a margin left in
+ * vw pulled the section past the page's edge on wider windows, 186px off it
+ * at 2832px. Only a section holding season cards: the same
  * section is a season's episode list, a playlist and an album's tracks.
  *
  * .detailSection is overflow: hidden on a series page (KefinTweaks'
@@ -30,13 +33,13 @@
   overflow: visible;
 }
 .layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) {
-  margin-left: -20.4vw;
+  margin-left: calc(-20.4 * var(--detail-unit, 1vw));
 }
 
 /* At the size they had in the column. Jellyfish makes a poster card 15% of
  * its row (theme.css, "Poster Card Size Reduction"), so the full width alone
  * made them a third bigger (347px against 265 at 1784px). This is 15% of the
- * column they came from: the section less the 20.4vw it gained, in container
+ * column they came from: the section less the 20.4 units it gained, in container
  * units, because Vault Tweaks can put the seasons and the Specials row side
  * by side in columns only as wide as their cards, and 15% of one of those is
  * nothing like 15% of the row. Only Poster Aspect's probe: the row's height
@@ -46,7 +49,7 @@
 }
 @media (min-width: 50em) and (orientation: landscape) {
   .layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] {
-    width: calc(0.15 * (100cqw - 20.4vw)) !important;
+    width: calc(0.15 * (100cqw - 20.4 * var(--detail-unit, 1vw))) !important;
   }
 }
 
