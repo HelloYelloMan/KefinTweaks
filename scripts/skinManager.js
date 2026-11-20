@@ -3263,9 +3263,13 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
         return (aspect >= 2.7 ? 16 : aspect >= 1.98 ? 21 : 25) * vw;
     }
 
+    // Hidden counts as absent: the seasons are hidden while the episodes row
+    // is on its way (seriesEpisodes.css), and in the column until it comes;
+    // fitted to them, the poster grew and shrank back as the row arrived.
     function visible(el) {
         const rect = el.getBoundingClientRect();
-        return rect.height > 0 && getComputedStyle(el).display !== 'none';
+        const style = getComputedStyle(el);
+        return rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
     }
 
     // The lowest the poster may reach: the bottom of the column's last box,

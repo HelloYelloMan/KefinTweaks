@@ -15,3 +15,11 @@
 	padding-left: 0 !important;
 	margin: 0 !important;
 }
+
+/* A series' seasons, and Vault Tweaks' Specials row beside them, stay hidden
+ * until the episodes row is in (seriesEpisodes.js, markEpisodesPending), so
+ * they first show where the row leaves them. Hidden, not removed: the space
+ * stays, so nothing below them moves up and back. */
+.kt-series-episodes-pending #itemDetailPage:not(.hide) .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"], #animePipelineReleases) {
+	visibility: hidden;
+}

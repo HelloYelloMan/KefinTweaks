@@ -13,6 +13,40 @@
 
     const episodeHookStateByHost = new WeakMap();
 
+    /* The seasons are hidden (seriesEpisodes.css) while a series page waits
+     * for its episodes row. jellyfin-web draws the seasons first, and this
+     * script adds the row only once they are drawn, so for a moment they sat
+     * where no row had pushed them yet: in Jellyfish, in the column under the
+     * details box, before jumping full width under the poster (My-OTOME at
+     * 3072px: 170ms in the column). Hidden, they first show where they stay.
+     *
+     * A count, not a flag: handlers run two or three times per navigation,
+     * and a later run can stop early ("already rendered") while the first is
+     * still drawing the row. Each run takes the class back off when it ends,
+     * however it ends; the timer is for a run that never does (a request that
+     * hangs), so the seasons are never hidden for good. On the root, because
+     * a handler can run before the new page is the visible one. */
+    const PENDING_CLASS = 'kt-series-episodes-pending';
+    let pendingRuns = 0;
+
+    function markEpisodesPending() {
+        pendingRuns++;
+        document.documentElement.classList.add(PENDING_CLASS);
+        let done = false;
+        const end = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            pendingRuns--;
+            if (pendingRuns <= 0) {
+                pendingRuns = 0;
+                document.documentElement.classList.remove(PENDING_CLASS);
+            }
+        };
+        const timer = setTimeout(end, 8000);
+        return end;
+    }
+
     function getEpisodesMount(host) {
         return host?.querySelector('.series-episodes-mount');
     }
@@ -1102,15 +1136,23 @@
                     return;
                 }
 
-                const item = await itemPromise;
+                // Before the item is known: it is fetched while jellyfin-web
+                // draws the page, and the seasons can be drawn first. Any other
+                // page has no seasons to hide and ends this when it resolves.
+                const endPending = markEpisodesPending();
+                try {
+                    const item = await itemPromise;
 
-                if (!item || item.Type !== 'Series') {
-                    return;
+                    if (!item || item.Type !== 'Series') {
+                        return;
+                    }
+
+                    LOG(`Found series: ${item.Id} (${item.Name})`);
+
+                    await processSeriesPage(item);
+                } finally {
+                    endPending();
                 }
-
-                LOG(`Found series: ${item.Id} (${item.Name})`);
-
-                await processSeriesPage(item);
             },
             {
                 pages: ['details']
