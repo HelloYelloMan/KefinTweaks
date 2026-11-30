@@ -1,58 +1,26 @@
-/* The item page's cover art grows to fill the height of the column beside it,
- * up to the size Abyss gives it, and never past the column's last box --
- * so never into the full-width seasons below the poster, nor into Cast & Crew.
+/* The item page's cover art at Abyss's size, from the first paint.
+ *
+ * THE RULES ARE IN scripts/skinManager.js (INLINE_INCLUDES), which writes them
+ * into the page as a <style> the moment the skin is applied: fetched as this
+ * file, they could arrive after the page was drawn. This file is what the
+ * option's switch refers to, and holds no rules.
+ *
+ * The size comes from the window alone, so it is there before anything on the
+ * page loads and never changes after: Abyss's poster width (jellyfin-web's
+ * 25vw, and Abyss's own 21vw and 16vw on windows at least 1.98 and 2.7 times
+ * as wide as they are tall), or Jellyfish's own where that is larger. It used
+ * to be fitted to the column beside it by a script, which could only answer
+ * once the column had loaded, so the poster drew at Jellyfish's size and grew
+ * in steps for seconds after (351 -> 444 -> 480px at 1920). He decided
+ * 2026-11-30: a static size, no change after load.
  *
  * Jellyfish sizes the poster and everything placed off it in one unit,
  * --detail-unit (1vw, capped at 19.2px above 1920px): the poster is 18.3
- * units wide, the description column starts 20.4 in, the title 20.8. These
- * are those rules (theme.css, "Detail Image Sizing", "Description Box
- * Positioning", "Title Positioning", "Long Titles") in a unit of their own,
- * --jfk-poster-unit, so the column moves over as the poster widens and keeps
- * Jellyfish's gap beside it. Only these: the poster rows on the page are
- * sized in --detail-unit too, and keep it.
- *
- * The unit comes from skinManager.js ("Jellyfish: Larger cover art"), set on
- * the page per item: a fit needs the column's height, and the column gets
- * taller as it narrows, which CSS cannot settle. Without it, or on a page it
- * has not measured, every rule here is Jellyfish's own. The script reads the
- * size Jellyfish gives the poster here as its floor, so it never shrinks.
- *
- * The page's minimum height (29 units) stays Jellyfish's: the poster only
- * grows where the column is already taller than that. */
-.layout-desktop #itemDetailPage .detailImageContainer .card {
-  width: calc(18.3 * var(--jfk-poster-unit, var(--detail-unit, 1vw))) !important;
-}
-.layout-desktop #itemDetailPage .detailPagePrimaryContent {
-  padding-left: calc(20.4 * var(--jfk-poster-unit, var(--detail-unit, 1vw))) !important;
-}
-.layout-desktop #itemDetailPage .infoWrapper {
-  margin-left: calc(20.8 * var(--jfk-poster-unit, var(--detail-unit, 1vw))) !important;
-}
-.layout-desktop #itemDetailPage .itemMiscInfo-primary {
-  max-width: calc(93.4% - 20.4 * var(--jfk-poster-unit, var(--detail-unit, 1vw)) - 32px);
-}
-@media (max-width: 1919.98px) {
-  .layout-desktop #itemDetailPage .nameContainer {
-    max-width: calc(96.7% - 20.8 * var(--jfk-poster-unit, var(--detail-unit, 1vw)) - var(--detail-title-reserve, 0px));
-  }
-}
-
-/* The picture inside the poster grows by the same factor. Vault Tweaks'
- * Poster Aspect draws it at the art's own ratio inside the slot, at most the
- * height it measured a standard poster at there, and measures again only when
- * the slot narrows -- so a wider slot kept the old height and a narrower
- * picture (367px in a 548px slot at 2832px). The script measures the picture
- * at Jellyfish's own size and sets its width scaled; the height follows from
- * Poster Aspect's aspect-ratio. Only while the script has sized the page
- * (.jfk-poster-fit); otherwise Poster Aspect's own rule stands. */
-.layout-desktop #itemDetailPage.jfk-poster-fit .par-on.detailImageContainer > .card:not([data-par-probe]) .cardScalable {
-  width: var(--jfk-poster-picture-width) !important;
-}
-
-/* jellyfish-kefin.css runs a series' seasons the full page width under the
- * poster by taking back the column's offset; it is this unit's offset now.
- * The seasons' card width there stays on --detail-unit: "Regular card sizes"
- * replaces it with a vw width, and an id selector here would outrank that. */
-.layout-desktop #itemDetailPage .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) {
-  margin-left: calc(-20.4 * var(--jfk-poster-unit, var(--detail-unit, 1vw)));
-}
+ * units wide, the description column starts 20.4 in, the title 20.8, and the
+ * page is at least 29 units tall under a portrait poster. These are those
+ * rules (theme.css, "Detail Image Sizing", "Description Box Positioning",
+ * "Title Positioning", "Long Titles", "Minimum Height for Primary Content") in
+ * a unit of their own, --jfk-poster-unit, so the column moves over as the
+ * poster widens, keeps Jellyfish's gap beside it, and a short page grows to
+ * hold the poster. Only these: the poster rows on the page are sized in
+ * --detail-unit too, and keep it. */

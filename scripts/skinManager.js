@@ -918,6 +918,108 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
      * Includes both global and skin-specific optional includes
      * @param {Object} skin - The skin configuration object
      */
+    // Includes whose rules go into the page as a <style> the moment the include
+    // is chosen, instead of as a fetched stylesheet. A fetched include arrives
+    // after a cache-token request and a download, and an item page could be
+    // drawn first: Jellyfish's larger cover art then drew the poster at
+    // Jellyfish's size and changed it when the file came (measured 2026-11-30
+    // with the file 2.5s slow: every poster). Written here, the rules are in
+    // force from the moment the skin is applied, before the page has data to
+    // draw. Keyed by the include's path, not a property on its entry, because
+    // the server's admin config carries its own copy of each skin's entries.
+    // The include's file stays, so its switch in the skin options still works;
+    // it holds no rules of its own.
+    const INLINE_INCLUDES = {
+        'skins/optional/Jellyfish/largerCoverArt.css': `
+.layout-desktop #itemDetailPage {
+  --jfk-poster-unit: max(var(--detail-unit, 1vw), calc(25vw / 18.3));
+}
+@media (min-aspect-ratio: 198/100) {
+  .layout-desktop #itemDetailPage {
+    --jfk-poster-unit: max(var(--detail-unit, 1vw), calc(21vw / 18.3));
+  }
+}
+@media (min-aspect-ratio: 270/100) {
+  .layout-desktop #itemDetailPage {
+    --jfk-poster-unit: max(var(--detail-unit, 1vw), calc(16vw / 18.3));
+  }
+}
+
+.layout-desktop #itemDetailPage .detailImageContainer .card {
+  width: calc(18.3 * var(--jfk-poster-unit)) !important;
+}
+.layout-desktop #itemDetailPage .detailPagePrimaryContent {
+  padding-left: calc(20.4 * var(--jfk-poster-unit)) !important;
+}
+.layout-desktop #itemDetailPage .infoWrapper {
+  margin-left: calc(20.8 * var(--jfk-poster-unit)) !important;
+}
+.layout-desktop #itemDetailPage .itemMiscInfo-primary {
+  max-width: calc(93.4% - 20.4 * var(--jfk-poster-unit) - 32px);
+}
+@media (max-width: 1919.98px) {
+  .layout-desktop #itemDetailPage .nameContainer {
+    max-width: calc(96.7% - 20.8 * var(--jfk-poster-unit) - var(--detail-title-reserve, 0px));
+  }
+}
+.layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .portraitCard) .detailPagePrimaryContent {
+  min-height: calc(29 * var(--jfk-poster-unit)) !important;
+}
+.layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .squareCard) .detailPagePrimaryContent {
+  min-height: calc(20 * var(--jfk-poster-unit)) !important;
+}
+.layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .backdropCard) .detailPagePrimaryContent {
+  min-height: calc(12 * var(--jfk-poster-unit)) !important;
+}
+
+.layout-desktop #itemDetailPage .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) {
+  margin-left: calc(-20.4 * var(--jfk-poster-unit));
+}
+`
+    };
+
+    function inlineIncludeKey(url) {
+        const path = String(url || '').split('?')[0];
+        return Object.keys(INLINE_INCLUDES).find((key) => path.endsWith(key)) || null;
+    }
+
+    function applyInlineInclude(url, skinName) {
+        const key = inlineIncludeKey(url);
+        if (!key || document.querySelector(`style[data-kefin-inline-include="${key}"]`)) {
+            return;
+        }
+        const style = document.createElement('style');
+        style.setAttribute('data-kefin-inline-include', key);
+        style.setAttribute('data-skin', skinName);
+        style.textContent = INLINE_INCLUDES[key];
+        document.head.appendChild(style);
+    }
+
+    function removeInlineIncludes(skinName) {
+        document.querySelectorAll('style[data-kefin-inline-include]').forEach((style) => {
+            if (!skinName || style.getAttribute('data-skin') === skinName) {
+                style.remove();
+            }
+        });
+    }
+
+    // The enabled inline includes of a skin, as soon as it is chosen.
+    function applyInlineIncludesForSkin(skin) {
+        if (!skin || !Array.isArray(skin.optionalIncludes)) {
+            return;
+        }
+        const userConfig = getUserConfig();
+        skin.optionalIncludes.forEach((include) => {
+            if (!include || !include.url || !inlineIncludeKey(include.url)) {
+                return;
+            }
+            const key = generateOptionalIncludeKey(skin.name, extractAuthorFromUrl(include.url), include.url);
+            if (isOptionalIncludeEnabled(key, include.enabled || false, userConfig)) {
+                applyInlineInclude(include.url, skin.name);
+            }
+        });
+    }
+
     function loadOptionalIncludes(skin) {
         if (!skin) {
             return;
@@ -960,6 +1062,7 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
                         if (loadedGroups.has(include.group)) return;
                         loadedGroups.add(include.group);
                     }
+                    applyInlineInclude(include.url, skin.name);
                     withSkinCacheToken(include.url).then((url) => loadOptionalIncludeCSS(url, skin.name, {
                         last: include.loadLast === true,
                         afterColorScheme: include.afterColorScheme === true
@@ -1015,6 +1118,7 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
      * @param {string} skinName - The skin name to unload includes for (or 'global' for global includes)
      */
     function unloadOptionalIncludesForSkin(skinName) {
+        removeInlineIncludes(skinName);
         const optionalIncludeLinks = document.querySelectorAll('link[data-kefin-optional-include="true"]');
         optionalIncludeLinks.forEach(link => {
             if (link.getAttribute('data-skin') === skinName) {
@@ -1031,6 +1135,7 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
      * Unload all optional includes CSS (both global and skin-specific)
      */
     function unloadAllOptionalIncludes() {
+        removeInlineIncludes();
         const optionalIncludeLinks = document.querySelectorAll('link[data-kefin-optional-include="true"]');
         optionalIncludeLinks.forEach(link => {
             if (link.parentNode) {
@@ -3038,6 +3143,12 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
             LOG(`Skin '${skin.name}' is already loaded - skipping`);
             return;
         }
+
+        // Before the skin's own files: these are the rules nothing may be drawn without.
+        if (currentSkinName && currentSkinName !== skin.name) {
+            removeInlineIncludes(currentSkinName);
+        }
+        applyInlineIncludesForSkin(skin);
         
         requestAnimationFrame(async () => {
             removeAllSkinCSS();
@@ -3219,168 +3330,93 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
 })();
 
 // Jellyfish: Larger cover art (optional include, skins/optional/Jellyfish/
-// largerCoverArt.css). The item page's poster grows to the height of the
-// column beside it, up to the size Abyss gives it, and never below the size
-// Jellyfish gives it. The stylesheet sizes the poster, the column's offset and
-// the title's in --jfk-poster-unit; this sets that unit on the page.
+// largerCoverArt.css). The stylesheet sets the poster's size from the window
+// alone, so it is final from the first paint. What it cannot do is keep a
+// section that runs the full width UNDER the poster from starting beside it:
+// jellyfish-kefin.css pulls a series' seasons (and the Specials row inside
+// them) out under the poster with a negative margin, right after the column's
+// last box, and on a window where the poster is taller than that column the
+// seasons ran under the poster (his report, 2026-11-30, Dragon Raja). CSS
+// cannot place a box below the lower of two others, so this does: such a
+// section gets the margin that starts it 1.5rem below the poster's bottom.
 //
-// A script because the fit is circular: a wider poster pushes the column
-// over, the narrower column wraps into more lines, and that height is what
-// the poster is fitted to. Each pass starts from Jellyfish's own size and
-// widens until the answer stops changing; the column only grows as it
-// narrows, so the passes only grow and stop within a few. All in one task, so
-// nothing in between is painted, and the same page always gets the same
-// answer -- so the resize this write causes measures to the same unit and
-// stops there.
-//
-// The floor the poster may reach is the bottom of the column's last box: the
-// details box, or the seasons when they stay in the column. When the seasons
-// run full width under the poster (jellyfish-kefin.css), they are left out,
-// so the poster stops 1.5rem above them; either way it never reaches Cast &
-// Crew. The picture is Poster Aspect's (Vault Tweaks), at the art's own
-// ratio: it is measured at Jellyfish's size and scaled with the slot.
+// It runs from a ResizeObserver, which is called after layout and before
+// paint, so the overlap is never drawn; and the poster never moves. As the
+// column above grows past the poster, the margin shrinks to nothing, so the
+// section stays where it is until the column pushes it down, as it always did.
 (function () {
     'use strict';
 
     const INCLUDE = 'skins/optional/Jellyfish/largerCoverArt.css';
-    const UNIT = '--jfk-poster-unit';
-    const PICTURE = '--jfk-poster-picture-width';
-    const FIT_CLASS = 'jfk-poster-fit';
-    const POSTER_UNITS = 18.3; // Jellyfish's poster width, in its unit
+    const MARK = 'jfkUnderPoster';
     const observed = new WeakSet();
     let observer = null;
-    let frame = 0;
 
     function includeLoaded() {
-        return !!document.querySelector('link[data-kefin-optional-include="true"][href*="' + INCLUDE + '"]');
+        return !!document.querySelector('style[data-kefin-inline-include="' + INCLUDE + '"]');
     }
 
-    // Abyss's poster width: jellyfin-web's 25vw, and Abyss's own 21vw and 16vw
-    // on windows at least 1.98 and 2.7 times as wide as they are tall.
-    function abyssWidth() {
-        const aspect = window.innerWidth / window.innerHeight;
-        const vw = window.innerWidth / 100;
-        return (aspect >= 2.7 ? 16 : aspect >= 1.98 ? 21 : 25) * vw;
-    }
-
-    // Hidden counts as absent: the seasons are hidden while the episodes row
-    // is on its way (seriesEpisodes.css), and in the column until it comes;
-    // fitted to them, the poster grew and shrank back as the row arrived.
-    function visible(el) {
-        const rect = el.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        return rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-    }
-
-    // The lowest the poster may reach: the bottom of the column's last box,
-    // leaving out a section pulled out from under the column (a negative
-    // margin: the full-width seasons). With one, the poster stops 1.5rem
-    // above it, or its heading sat against the poster's bottom edge.
-    function floor(content) {
-        let bottom = 0;
-        let pulled = false;
-        const boxes = [];
-        for (const child of content.children) {
-            if (child.classList.contains('detailSection')) {
-                boxes.push(...child.children);
-            } else {
-                boxes.push(child);
-            }
+    function place(page) {
+        const content = page.querySelector('.detailPagePrimaryContent');
+        if (!content) {
+            return;
         }
-        for (const box of boxes) {
-            if (!visible(box)) {
-                continue;
-            }
-            if (parseFloat(getComputedStyle(box).marginLeft) < 0) {
-                pulled = true;
-                continue;
-            }
-            bottom = Math.max(bottom, box.getBoundingClientRect().bottom);
+        // Undo first, so every answer is measured from the page as laid out
+        // without it.
+        const placed = content.querySelectorAll('[data-' + MARK.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']');
+        placed.forEach((el) => {
+            el.style.removeProperty('margin-top');
+            delete el.dataset[MARK];
+        });
+        if (!document.documentElement.classList.contains('layout-desktop') || !includeLoaded()) {
+            return;
+        }
+        const card = page.querySelector('.detailImageContainer .card:not([data-par-probe])');
+        if (!card) {
+            return;
+        }
+        const poster = card.getBoundingClientRect();
+        if (!poster.height) {
+            return;
         }
         const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-        return pulled ? bottom - 1.5 * rem : bottom;
-    }
-
-    function clear(page) {
-        page.style.removeProperty(UNIT);
-        page.style.removeProperty(PICTURE);
-        page.classList.remove(FIT_CLASS);
-    }
-
-    function fit(page) {
-        if (!document.documentElement.classList.contains('layout-desktop') || !includeLoaded()) {
-            clear(page);
-            return;
-        }
-
-        const card = page.querySelector('.detailImageContainer .card:not([data-par-probe])');
-        const content = page.querySelector('.detailPagePrimaryContent');
-        if (!card || !content) {
-            return;
-        }
-
-        // Jellyfish's own size first: the slot, and the picture in it (the
-        // card's .cardScalable, which Poster Aspect may draw narrower than
-        // the slot).
-        const saved = [page.style.getPropertyValue(UNIT), page.style.getPropertyValue(PICTURE), page.classList.contains(FIT_CLASS)];
-        clear(page);
-        const slot = card.getBoundingClientRect().width;
-        const pictureEl = card.querySelector('.cardScalable') || card;
-        const picture = pictureEl.getBoundingClientRect();
-        if (!slot || !picture.width || !picture.height) {
-            if (saved[0]) {
-                page.style.setProperty(UNIT, saved[0]);
-                page.style.setProperty(PICTURE, saved[1]);
-                page.classList.toggle(FIT_CLASS, saved[2]);
+        const below = poster.bottom + 1.5 * rem;
+        for (const section of content.querySelectorAll(':scope > .detailSection > *')) {
+            const style = getComputedStyle(section);
+            if (style.display === 'none' || parseFloat(style.marginLeft) >= 0) {
+                continue;
             }
-            return;
-        }
-
-        const top = picture.top;
-        const most = Math.max(1, abyssWidth() / slot);
-        let scale = 1;
-        for (let pass = 0; pass < 6; pass++) {
-            const room = floor(content) - top;
-            const next = Math.min(most, Math.max(1, room / picture.height));
-            if (Math.abs(next - scale) * slot < 1) {
-                break;
+            const box = section.getBoundingClientRect();
+            if (box.left >= poster.right || box.top >= below) {
+                continue;
             }
-            scale = next;
-            page.style.setProperty(UNIT, (slot * scale / POSTER_UNITS).toFixed(3) + 'px');
-            page.style.setProperty(PICTURE, (picture.width * scale).toFixed(2) + 'px');
-            page.classList.add(FIT_CLASS);
-        }
-
-        if (scale === 1) {
-            clear(page);
+            section.style.setProperty('margin-top', (parseFloat(style.marginTop) + below - box.top).toFixed(2) + 'px', 'important');
+            section.dataset[MARK] = '1';
+            // Everything after it follows it down.
+            break;
         }
     }
 
-    function schedule() {
-        if (frame) {
-            return;
-        }
-        frame = requestAnimationFrame(() => {
-            frame = 0;
-            const page = document.querySelector('#itemDetailPage:not(.hide)');
-            if (page) {
-                watch(page);
-                fit(page);
-            }
-        });
+    function current() {
+        return document.querySelector('#itemDetailPage:not(.hide)');
     }
 
-    // The poster's picture (its ratio arrives late) and the column's section
-    // (rows arrive one by one; the section has no minimum height, unlike the
-    // column, so it reports every one of them).
+    // The column's section (rows arrive one by one, and the pulled section
+    // moves with them) and the poster.
     function watch(page) {
         if (typeof ResizeObserver !== 'function') {
             return;
         }
         if (!observer) {
-            observer = new ResizeObserver(schedule);
+            observer = new ResizeObserver(() => {
+                const page = current();
+                if (page) {
+                    watch(page);
+                    place(page);
+                }
+            });
         }
-        for (const el of page.querySelectorAll('.detailImageContainer .card .cardScalable, .detailPagePrimaryContent > .detailSection')) {
+        for (const el of page.querySelectorAll('.detailPagePrimaryContent, .detailPagePrimaryContent > .detailSection, .detailPagePrimaryContent > .detailSection > *, .detailImageContainer .card')) {
             if (!observed.has(el)) {
                 observed.add(el);
                 observer.observe(el);
@@ -3388,7 +3424,24 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
         }
     }
 
-    document.addEventListener('viewshow', schedule);
-    window.addEventListener('resize', schedule);
-    schedule();
+    function refresh() {
+        const page = current();
+        if (page) {
+            watch(page);
+            place(page);
+        }
+    }
+
+    // A section added later (the Specials row, a Kefin row) is observed as it
+    // arrives, before it is painted.
+    new MutationObserver((records) => {
+        const page = current();
+        if (page && records.some((r) => r.target.closest && r.target.closest('.detailPagePrimaryContent'))) {
+            watch(page);
+            place(page);
+        }
+    }).observe(document, { childList: true, subtree: true });
+    document.addEventListener('viewshow', refresh);
+    window.addEventListener('resize', refresh);
+    refresh();
 })();
