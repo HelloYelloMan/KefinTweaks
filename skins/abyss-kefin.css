@@ -650,3 +650,26 @@ html:is(.layout-desktop, .layout-tablet, .layout-mobile) :is(#castContent, #gues
 .detailsGroupItem.kefin-tags-row {
 	max-width: none !important;
 }
+
+/* Item page description, as on Jellyfish (2026-11-30, "what about the button gap on abyss?"). Show more is a whole
+ * .emby-button: .9em padding and .3em margin around a one-line label, a 56px row with 18px of nothing over the label
+ * and 34px under it. The padding stays (it is what can be clicked) and negative margins take it back out of the
+ * layout, so the row is one line, right under the text. The two lines that frees go to the text: 8 lines from 40em
+ * wide, 14 under it (jellyfin-web's 6 and 12). */
+#itemDetailPage .overview:has(+ .overview-controls > .overview-expand:not(.hide)) {
+  margin-bottom: 0;
+}
+#itemDetailPage .overview-controls > .overview-expand {
+  padding-top: 0.9em;
+  padding-bottom: 0.9em;
+  margin-top: -0.9em;
+  margin-bottom: -0.9em;
+}
+#itemDetailPage .overview.detail-clamp-text {
+  -webkit-line-clamp: 14;
+}
+@media (min-width: 40em) {
+  #itemDetailPage .overview.detail-clamp-text {
+    -webkit-line-clamp: 8;
+  }
+}
