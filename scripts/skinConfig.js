@@ -783,17 +783,10 @@
                     },
                     {
                         // Jellyfish's 15%-of-the-row poster cards back to
-                        // jellyfin-web's widths; cast and crew keep Jellyfish's.
+                        // jellyfin-web's widths (the library grid's size), on
+                        // home rows and item pages; cast and crew keep Jellyfish's.
                         name: 'Regular card sizes (except cast and crew)',
                         url: `${getKefinTweaksRoot()}skins/optional/Jellyfish/regularCardSizes.css`,
-                        enabled: true
-                    },
-                    {
-                        // An item page's poster rows (seasons, Specials, More
-                        // Like This, ...) at the library grid's size;
-                        // cast and crew keep Jellyfish's.
-                        name: 'Item page cards at the library\'s size (except cast and crew)',
-                        url: `${getKefinTweaksRoot()}skins/optional/Jellyfish/itemPageCardSizes.css`,
                         enabled: true
                     },
                     {

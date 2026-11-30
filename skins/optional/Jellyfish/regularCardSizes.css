@@ -1,4 +1,4 @@
-/* Poster rows at jellyfin-web's own widths, cast and crew excepted.
+/* Poster rows at jellyfin-web's own widths, everywhere, cast and crew excepted.
  *
  * Jellyfish (theme.css, "Poster Card Size Reduction") makes every horizontal
  * poster row's card 15% of the row on any landscape screen 50em or wider. It
@@ -6,56 +6,61 @@
  * these cards as the window widens and the 15% does not, so from 1400px it is
  * larger than stock: about 1.5x at 3840px, 6.7 posters a row against 10. It is
  * also larger than the picture jellyfin-web asks for, which it sizes from its
- * own table (11.6% of the window from 1700px), not from the card.
+ * own table (11.6% of the window from 1700px), not from the card. The library's
+ * own grid is a different card (.portraitCard) that Jellyfish leaves alone, so
+ * this is also what makes rows the grid's size.
  *
  * These are jellyfin-web 12.1's widths (src/components/cardbuilder/card.scss)
- * at every breakpoint the 15% covers. Loaded after the skin, so the same
- * selector wins on order. Cast and crew are left to Jellyfish: its rules for
- * #castContent and #guestCastContent are id selectors, which outrank these. */
+ * at every breakpoint the 15% covers, under three selectors:
+ *  - every poster row. Loaded after the skin, so the same selector wins on
+ *    order;
+ *  - an item page's rows. Jellyfish holds them at their 1920px size on wider
+ *    windows with `#itemDetailPage .overflowPortraitCard` (More Like This 375px
+ *    tall at 2560 against the library's 330), whose id outranks the first;
+ *  - a full-width seasons row, and the Specials row in the same section.
+ *    jellyfish-kefin.css sizes its Poster Aspect probe as 15% of the column the
+ *    seasons came from (287px at 1920 against 270, 422 at 2560); same selector,
+ *    one class more.
+ * Only the width Poster Aspect measures a row from matters on a page it runs
+ * on: its probe takes these, and each card then follows its own picture
+ * (Poster Aspect's per-card rule outranks the item-page selector on purpose).
+ *
+ * Cast and crew keep Jellyfish's size: its rules for #castContent and
+ * #guestCastContent are id selectors, which outrank the first selector, and
+ * :where() takes them out of the second without raising it above Poster
+ * Aspect's. */
 @media (min-width: 50em) and (orientation: landscape) {
   .overflowPortraitCard { width: 18.5vw !important; }
+  .layout-desktop #itemDetailPage .itemsContainer:where(:not(#castContent, #guestCastContent)) > .overflowPortraitCard { width: 18.5vw !important; }
+  .layout-desktop.layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 18.5vw !important; }
 }
 @media (min-width: 75em) and (orientation: landscape) {
   .overflowPortraitCard { width: 15.5vw !important; }
+  .layout-desktop #itemDetailPage .itemsContainer:where(:not(#castContent, #guestCastContent)) > .overflowPortraitCard { width: 15.5vw !important; }
+  .layout-desktop.layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 15.5vw !important; }
 }
 @media (min-width: 87.5em) and (orientation: landscape) {
   .overflowPortraitCard { width: 13.3vw !important; }
+  .layout-desktop #itemDetailPage .itemsContainer:where(:not(#castContent, #guestCastContent)) > .overflowPortraitCard { width: 13.3vw !important; }
+  .layout-desktop.layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 13.3vw !important; }
 }
 @media (min-width: 100em) and (orientation: landscape) {
   .overflowPortraitCard { width: 11.6vw !important; }
+  .layout-desktop #itemDetailPage .itemsContainer:where(:not(#castContent, #guestCastContent)) > .overflowPortraitCard { width: 11.6vw !important; }
+  .layout-desktop.layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 11.6vw !important; }
 }
 @media (min-width: 120em) and (orientation: landscape) {
   .overflowPortraitCard { width: 10.41vw !important; }
+  .layout-desktop #itemDetailPage .itemsContainer:where(:not(#castContent, #guestCastContent)) > .overflowPortraitCard { width: 10.41vw !important; }
+  .layout-desktop.layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 10.41vw !important; }
 }
 @media (min-width: 131.25em) and (orientation: landscape) {
   .overflowPortraitCard { width: 9.3vw !important; }
+  .layout-desktop #itemDetailPage .itemsContainer:where(:not(#castContent, #guestCastContent)) > .overflowPortraitCard { width: 9.3vw !important; }
+  .layout-desktop.layout-desktop .detailSection:has(> .series-episodes-section .card) > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 9.3vw !important; }
 }
 
 /* The TV layout's own width, which the 15% also overrode. */
 @media (min-width: 50em) and (orientation: landscape) {
   .itemsContainer-tv > .overflowPortraitCard { width: 15.6vw !important; }
-}
-
-/* A series' seasons row. jellyfish-kefin.css sizes its Poster Aspect probe as
- * 15% of the column the seasons came from, to undo the 15%-of-row growing with
- * the full-width row. A width in vw does not grow with its row, so the probe
- * takes the stock width like any other poster card; the rest of the row follows
- * the probe. Same selector, later in the cascade. */
-@media (min-width: 50em) and (orientation: landscape) {
-  .layout-desktop .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 18.5vw !important; }
-}
-@media (min-width: 75em) and (orientation: landscape) {
-  .layout-desktop .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 15.5vw !important; }
-}
-@media (min-width: 87.5em) and (orientation: landscape) {
-  .layout-desktop .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 13.3vw !important; }
-}
-@media (min-width: 100em) and (orientation: landscape) {
-  .layout-desktop .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 11.6vw !important; }
-}
-@media (min-width: 120em) and (orientation: landscape) {
-  .layout-desktop .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 10.41vw !important; }
-}
-@media (min-width: 131.25em) and (orientation: landscape) {
-  .layout-desktop .detailSection > #listChildrenCollapsible:has(.card[data-type="Season"]) .itemsContainer > .overflowPortraitCard[data-par-probe] { width: 9.3vw !important; }
 }
