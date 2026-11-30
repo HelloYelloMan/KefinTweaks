@@ -789,6 +789,14 @@
                         enabled: true
                     },
                     {
+                        // An item page's poster rows (seasons, Specials, More
+                        // Like This, ...) at the library grid's size;
+                        // cast and crew keep Jellyfish's.
+                        name: 'Item page cards at the library\'s size (except cast and crew)',
+                        url: `${getKefinTweaksRoot()}skins/optional/Jellyfish/itemPageCardSizes.css`,
+                        enabled: true
+                    },
+                    {
                         // A series' episodes row takes Next Up's place in
                         // Jellyfish's column, below the Creator/Studios box.
                         name: 'Episodes row below the details',
