@@ -53,3 +53,18 @@
 #itemDetailPage:has(#animePipelineReleases) .card[data-type="Season"][data-prefix="SPE"] {
     display: none;
 }
+
+/* IN A ROW THAT SCROLLS (Vault Tweaks' Seasons Row puts the seasons in an
+ * emby-scroller), the card keeps its width and gives up its room instead.
+ * jellyfin-web's scroll buttons size their step from the row's FIRST child
+ * (emby-scrollbuttons/utils.ts, items[0].offsetWidth), and this card is first:
+ * display:none made that 0 and the arrows did nothing. Out of the flow but still
+ * a card's width, the step comes out where it would with no Specials card at all.
+ * Hidden and unclickable all the same; seriesEpisodes.js counts a hidden card as
+ * absent either way. */
+#itemDetailPage:has(#animePipelineReleases) .emby-scroller .card[data-type="Season"][data-prefix="SPE"] {
+    display: block;
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+}

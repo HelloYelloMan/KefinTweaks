@@ -863,8 +863,13 @@
                 return false;
             }
 
+            // Hidden either way: hideSpecialsSeason.css takes the Specials card
+            // out with display:none, or, in a row that scrolls, visibility:hidden.
             const visible = Array.from(row.querySelectorAll('.card[data-type="Season"]'))
-                .filter((card) => getComputedStyle(card).display !== 'none');
+                .filter((card) => {
+                    const style = getComputedStyle(card);
+                    return style.display !== 'none' && style.visibility !== 'hidden';
+                });
 
             if (visible.length !== 1) {
                 return false;
