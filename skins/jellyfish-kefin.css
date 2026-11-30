@@ -388,3 +388,31 @@ html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) :is(.detailPagePrimary
 .layout-desktop .nameContainer:has(> .itemName.subtitle):not(:has(> .itemName.subtitle a)) > .originalTitle {
   align-self: center;
 }
+
+/* An item page's description: the same space over its text collapsed and
+ * expanded, and Show more only when there is more to show.
+ *
+ * The text is markdown, <p> elements with jellyfin-web's 1em margins.
+ * Collapsed, the description is line-clamped, which makes it a box of its own
+ * that holds the first paragraph's top margin inside it, under its own 1em;
+ * expanded it is a plain block and the two collapse into one, so the text
+ * jumped 14px up on Show more. Without the first paragraph's top margin both
+ * states are the expanded one. He chose that, the smaller (2026-11-30).
+ *
+ * The last paragraph's bottom margin counted as overflow too: jellyfin-web
+ * shows the button once, when the text is drawn, if anything is hidden, and a
+ * margin under the last line is "hidden" -- a description that fitted to the
+ * line came with a Show more that showed nothing more. */
+#itemDetailPage .overview > bdi > :first-child {
+  margin-top: 0;
+}
+#itemDetailPage .overview > bdi > :last-child {
+  margin-bottom: 0;
+}
+/* Show more stands right under the text it opens, without the description's
+ * own 1em under it first: that put 35px of nothing between the last line and
+ * the button. Only with the button shown; without it, the margin is what
+ * separates the text from the links under it. */
+#itemDetailPage .overview:has(+ .overview-controls > .overview-expand:not(.hide)) {
+  margin-bottom: 0;
+}

@@ -1209,6 +1209,7 @@
             // and an upstream merge lands its additions above the line instead
             // of among ours.
             // ================================================================
+            { key: 'overviewClampFix', label: 'Show More Fix', desc: 'Item page descriptions show Show more only when text is hidden, checked again once fonts load and when the page width changes' },
             { key: 'seriesSpecials', label: 'Item Page Tweaks', desc: 'Breadcrumbs for virtual specials: a special\'s trail goes through its virtual special, and a virtual special\'s trail leads back to its series. Open its settings to switch each one on or off.' },
         ];
 

@@ -266,6 +266,7 @@
         elegantfinHaspatch: true, // ElegantFin :has() hotfix marker classes (needs the local ElegantFin build)
         seriesSpecials: true,     // Item Page Tweaks group (see scripts/kefinTweaks-loader.js)
         virtualSpecials: true,    // Item Page Tweaks: a virtual special's breadcrumbs, and a special's through it
+        overviewClampFix: true,   // Show More Fix: Show more only when the description has hidden text, decided again once fonts load
 
         // Note: Core functionality scripts (utils, cardBuilder, localStorageCache, modal) 
         // are automatically enabled when needed by other scripts
@@ -782,6 +783,13 @@
             css: null,
             dependencies: ['utils'],
             description: 'Maintains the .ef-* marker classes that replace the Chromium-hot :has() selectors in the local ElegantFin build.'
+        },
+        {
+            name: 'overviewClampFix',
+            script: 'overviewClampFix.js',
+            css: null,
+            dependencies: [],
+            description: "Decides an item page's Show more again whenever it can change -- the text, the clamp, the description's width, a font finishing loading -- instead of once as the text is drawn."
         },
         {
             name: 'virtualSpecials',
