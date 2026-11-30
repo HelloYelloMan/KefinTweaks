@@ -3217,3 +3217,178 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
 
     LOG('Initialized successfully');
 })();
+
+// Jellyfish: Larger cover art (optional include, skins/optional/Jellyfish/
+// largerCoverArt.css). The item page's poster grows to the height of the
+// column beside it, up to the size Abyss gives it, and never below the size
+// Jellyfish gives it. The stylesheet sizes the poster, the column's offset and
+// the title's in --jfk-poster-unit; this sets that unit on the page.
+//
+// A script because the fit is circular: a wider poster pushes the column
+// over, the narrower column wraps into more lines, and that height is what
+// the poster is fitted to. Each pass starts from Jellyfish's own size and
+// widens until the answer stops changing; the column only grows as it
+// narrows, so the passes only grow and stop within a few. All in one task, so
+// nothing in between is painted, and the same page always gets the same
+// answer -- so the resize this write causes measures to the same unit and
+// stops there.
+//
+// The floor the poster may reach is the bottom of the column's last box: the
+// details box, or the seasons when they stay in the column. When the seasons
+// run full width under the poster (jellyfish-kefin.css), they are left out,
+// so the poster stops 1.5rem above them; either way it never reaches Cast &
+// Crew. The picture is Poster Aspect's (Vault Tweaks), at the art's own
+// ratio: it is measured at Jellyfish's size and scaled with the slot.
+(function () {
+    'use strict';
+
+    const INCLUDE = 'skins/optional/Jellyfish/largerCoverArt.css';
+    const UNIT = '--jfk-poster-unit';
+    const PICTURE = '--jfk-poster-picture-width';
+    const FIT_CLASS = 'jfk-poster-fit';
+    const POSTER_UNITS = 18.3; // Jellyfish's poster width, in its unit
+    const observed = new WeakSet();
+    let observer = null;
+    let frame = 0;
+
+    function includeLoaded() {
+        return !!document.querySelector('link[data-kefin-optional-include="true"][href*="' + INCLUDE + '"]');
+    }
+
+    // Abyss's poster width: jellyfin-web's 25vw, and Abyss's own 21vw and 16vw
+    // on windows at least 1.98 and 2.7 times as wide as they are tall.
+    function abyssWidth() {
+        const aspect = window.innerWidth / window.innerHeight;
+        const vw = window.innerWidth / 100;
+        return (aspect >= 2.7 ? 16 : aspect >= 1.98 ? 21 : 25) * vw;
+    }
+
+    // Hidden counts as absent: the seasons are hidden while the episodes row
+    // is on its way (seriesEpisodes.css), and in the column until it comes;
+    // fitted to them, the poster grew and shrank back as the row arrived.
+    function visible(el) {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+    }
+
+    // The lowest the poster may reach: the bottom of the column's last box,
+    // leaving out a section pulled out from under the column (a negative
+    // margin: the full-width seasons). With one, the poster stops 1.5rem
+    // above it, or its heading sat against the poster's bottom edge.
+    function floor(content) {
+        let bottom = 0;
+        let pulled = false;
+        const boxes = [];
+        for (const child of content.children) {
+            if (child.classList.contains('detailSection')) {
+                boxes.push(...child.children);
+            } else {
+                boxes.push(child);
+            }
+        }
+        for (const box of boxes) {
+            if (!visible(box)) {
+                continue;
+            }
+            if (parseFloat(getComputedStyle(box).marginLeft) < 0) {
+                pulled = true;
+                continue;
+            }
+            bottom = Math.max(bottom, box.getBoundingClientRect().bottom);
+        }
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        return pulled ? bottom - 1.5 * rem : bottom;
+    }
+
+    function clear(page) {
+        page.style.removeProperty(UNIT);
+        page.style.removeProperty(PICTURE);
+        page.classList.remove(FIT_CLASS);
+    }
+
+    function fit(page) {
+        if (!document.documentElement.classList.contains('layout-desktop') || !includeLoaded()) {
+            clear(page);
+            return;
+        }
+
+        const card = page.querySelector('.detailImageContainer .card:not([data-par-probe])');
+        const content = page.querySelector('.detailPagePrimaryContent');
+        if (!card || !content) {
+            return;
+        }
+
+        // Jellyfish's own size first: the slot, and the picture in it (the
+        // card's .cardScalable, which Poster Aspect may draw narrower than
+        // the slot).
+        const saved = [page.style.getPropertyValue(UNIT), page.style.getPropertyValue(PICTURE), page.classList.contains(FIT_CLASS)];
+        clear(page);
+        const slot = card.getBoundingClientRect().width;
+        const pictureEl = card.querySelector('.cardScalable') || card;
+        const picture = pictureEl.getBoundingClientRect();
+        if (!slot || !picture.width || !picture.height) {
+            if (saved[0]) {
+                page.style.setProperty(UNIT, saved[0]);
+                page.style.setProperty(PICTURE, saved[1]);
+                page.classList.toggle(FIT_CLASS, saved[2]);
+            }
+            return;
+        }
+
+        const top = picture.top;
+        const most = Math.max(1, abyssWidth() / slot);
+        let scale = 1;
+        for (let pass = 0; pass < 6; pass++) {
+            const room = floor(content) - top;
+            const next = Math.min(most, Math.max(1, room / picture.height));
+            if (Math.abs(next - scale) * slot < 1) {
+                break;
+            }
+            scale = next;
+            page.style.setProperty(UNIT, (slot * scale / POSTER_UNITS).toFixed(3) + 'px');
+            page.style.setProperty(PICTURE, (picture.width * scale).toFixed(2) + 'px');
+            page.classList.add(FIT_CLASS);
+        }
+
+        if (scale === 1) {
+            clear(page);
+        }
+    }
+
+    function schedule() {
+        if (frame) {
+            return;
+        }
+        frame = requestAnimationFrame(() => {
+            frame = 0;
+            const page = document.querySelector('#itemDetailPage:not(.hide)');
+            if (page) {
+                watch(page);
+                fit(page);
+            }
+        });
+    }
+
+    // The poster's picture (its ratio arrives late) and the column's section
+    // (rows arrive one by one; the section has no minimum height, unlike the
+    // column, so it reports every one of them).
+    function watch(page) {
+        if (typeof ResizeObserver !== 'function') {
+            return;
+        }
+        if (!observer) {
+            observer = new ResizeObserver(schedule);
+        }
+        for (const el of page.querySelectorAll('.detailImageContainer .card .cardScalable, .detailPagePrimaryContent > .detailSection')) {
+            if (!observed.has(el)) {
+                observed.add(el);
+                observer.observe(el);
+            }
+        }
+    }
+
+    document.addEventListener('viewshow', schedule);
+    window.addEventListener('resize', schedule);
+    schedule();
+})();
