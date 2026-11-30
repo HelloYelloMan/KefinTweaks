@@ -7,8 +7,15 @@
 	padding-left: 0;
 }
 
+/* Clipped as before, but 20px out: a row title at the section's edge (the
+ * Specials row's, on a phone) has a text shadow 15px wide, and hidden cut it
+ * off at the left. clip, unlike hidden, also makes no scroll container, so
+ * focus cannot scroll the section's contents sideways. Where clip-margin is
+ * not supported the clip is at the edge, as hidden was. */
 #itemDetailPage[data-series-episodes-item-id] .detailSection {
 	overflow: hidden;
+	overflow: clip;
+	overflow-clip-margin: 20px;
 }
 
 .series-episodes-section {

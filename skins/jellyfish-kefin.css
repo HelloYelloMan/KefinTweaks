@@ -211,6 +211,169 @@ html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) :is(.detailPagePrimary
   background-position: center bottom !important;
 }
 
+/* ...or 1rem above the cover art, where that starts higher. jellyfin-web
+ * stands the phone poster on the bottom of the title and info beside it
+ * (.layout-mobile .detailImageContainer .card: position absolute, bottom 0,
+ * up to 32em wide), so with little beside it -- a season page, a series with
+ * one line of info -- or on a wider phone, where the poster is taller, it
+ * rises into the backdrop and ran under the logo (measured: 47 pages, up to
+ * 24px at 360px wide, 46 at 412, 56 at 430). The poster is named as an
+ * anchor and the logo's box ends 1rem above the higher of the two edges; the
+ * second value of anchor() stands in where there is no poster. Upright only:
+ * held sideways the poster is at the left with the logo clear of it beside,
+ * and is so far up the backdrop that the logo would go to the top. Without
+ * anchor positioning the rule is dropped whole, and the logo stays on the
+ * backdrop's edge, as above. */
+@supports (anchor-name: --a) {
+  @media (orientation: portrait) {
+    .layout-mobile #itemDetailPage .infoWrapper .detailImageContainer .card:not([data-par-probe]) {
+      anchor-name: --jfk-poster;
+    }
+    .layout-mobile #itemDetailPage .detailLogo {
+      top: calc(min(50vh, anchor(--jfk-poster top, 50vh)) - 15vh - 1rem) !important;
+    }
+  }
+}
+
+/* Item page spacing: one gap between everything stacked on the page, and a
+ * row's cards close under its title. Before, every pair had its own (phone,
+ * glyph to glyph): a row title 34px over its cards, cards 41 over the details
+ * box, the Specials title 5px INTO the box above it, 46 from Specials to
+ * Cast & Crew; on a computer 74 from Specials to Cast & Crew and 38 from Cast
+ * to More Like This. They came from rules made for other things:
+ * - Jellyfish's 20px over every .itemsContainer on a .libraryPage, to clear a
+ *   library grid of the floating bar (theme.css), which an item page is too;
+ * - jellyfin-web's padding over a row title (.5em, or 1.25em on a title row)
+ *   and under it (.2em), different by markup;
+ * - the 1.25em over the second column and the 1.5em over the details box.
+ *
+ * Here no title or column carries spacing of its own. A title has --jfk-gap
+ * over it and the cards --jfk-cards-top under it; a box (description,
+ * Video/Audio/Subtitles, Creators/Studios/Genres/Tags) has --jfk-gap over it
+ * and, under it, the space a row of cards ends in (jellyfin-web's 1.8em under
+ * each card, --jfk-row-tail), so whatever comes next sits as far from a box as
+ * from a row. A row's title and cards hold together, being one thing; between
+ * things the gap is the same: 36px on a computer, 24 on a phone, from the last
+ * line of text to the next title. The Specials row (Vault Tweaks) keeps its
+ * own pull of .5em toward the seasons, which is the plugin's: it is the
+ * seasons' extras.
+ *
+ * Under a title on a computer, the room the hover lift and glow need: a row
+ * clips at its own top, and the glow reaches 26px above a lifted picture, so
+ * the cards keep Jellyfish's 20px over them and instead the row is pulled up
+ * under its title, into the title's own height (below). With the cards just
+ * placed closer, the glow stopped at a hard edge 12px above the picture. A
+ * phone has no hover, and its cards are simply closer. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage {
+  --jfk-gap: 7px;
+  --jfk-cards-top: 20px;
+  --jfk-row-tail: 28px;
+}
+.layout-mobile #itemDetailPage {
+  --jfk-gap: 4px;
+  --jfk-cards-top: 4px;
+  --jfk-row-tail: 19px;
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage :is(.sectionTitleContainer.sectionTitleContainer-cards:has(.sectionTitle:not(.hide)), .verticalSection > h2.sectionTitle-cards) {
+  margin-top: var(--jfk-gap);
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* Vault Tweaks' seasons title holds itself at 0 with !important. Only when it
+ * shows a title: on a season page it is there for the episode list's controls
+ * with its heading hidden (.hide), and stands 0px tall. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage #listChildrenCollapsible > .vt-seasons-title:has(> .sectionTitle:not(.hide)) {
+  margin-top: var(--jfk-gap) !important;
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage :is(.sectionTitleContainer, .vt-seasons-title) h2.sectionTitle {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* What stands beside a title -- the flat season row's season picker, a row's
+ * controls -- is centred on it and adds no height: the picker (31px and 4px
+ * margins) and the controls (32px) stood that title 39px tall for 30 of text,
+ * 4px further from what is above and from its cards than any other. A title
+ * row never wraps (flex, nowrap), so nothing can come to sit under them. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage :is(.sectionTitleContainer-cards, .vt-seasons-title) > :not(.sectionTitle-link, .sectionTitle) {
+  margin-top: -1em !important;
+  margin-bottom: -1em !important;
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .itemsContainer {
+  margin-top: var(--jfk-cards-top);
+}
+/* The pull: a title with a row after it lets the row come 13px up into its
+ * height, so the picture ends up 18px under the title's letters, as close as
+ * on the phone in proportion. The title is drawn over the row, so the glow
+ * passes behind its letters and its link and controls stay clickable; the
+ * row's scroll arrows, at the right end of the same line, are drawn over the
+ * title in turn. Only before a row (a scroller, or the seasons' own box): a
+ * title over anything else keeps its place. A list under a title (below)
+ * takes the pull back in its own margin. */
+.layout-desktop #itemDetailPage :is(.sectionTitleContainer.sectionTitleContainer-cards:has(.sectionTitle:not(.hide)), .verticalSection > h2.sectionTitle-cards):has(~ :is(.emby-scroller, #childrenContent)),
+.layout-desktop #itemDetailPage #listChildrenCollapsible > .vt-seasons-title:has(> .sectionTitle:not(.hide)):has(~ #childrenContent) {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -13px !important;
+}
+.layout-desktop #itemDetailPage .emby-scrollbuttons {
+  z-index: 2;
+}
+/* A row of character pairs (Vault Tweaks' Characters) ends at the bottom of
+ * the pairs' frosted ground, which covers each card to its foot, the 1.8em
+ * under the text included; so it is a box like the details box, and gets the
+ * same space under it. Without, the title after it stood 9px from the ground
+ * on a computer and 2px on a phone. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .itemsContainer:has(> .card.characterPairStart) {
+  margin-bottom: var(--jfk-row-tail);
+}
+/* A list (a season's episodes, each in a box of its own) is boxes too: the
+ * gap over it, the box's space under it. Without, the last episode stood 8px
+ * from Cast & Crew on a computer and 5 on a phone. Its items lift 3px on
+ * hover with no glow, so it needs none of the room over a row of cards. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .itemsContainer.vertical-list {
+  margin-top: var(--jfk-gap);
+  margin-bottom: var(--jfk-row-tail);
+}
+/* Under a title shown over it, a list stands as far below it as a row's
+ * pictures do (the cards' .6em, about 10px, is not in a list), and on a
+ * computer gives back the 13px the title pulls in. (A :has() cannot hold
+ * another, so the pull itself cannot leave lists out.) */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage :is(.sectionTitleContainer.sectionTitleContainer-cards:has(.sectionTitle:not(.hide)), .verticalSection > h2.sectionTitle-cards, #listChildrenCollapsible > .vt-seasons-title:has(> .sectionTitle:not(.hide))) ~ :is(.emby-scroller, #childrenContent) .itemsContainer.vertical-list {
+  margin-top: calc(var(--jfk-cards-top) + 10px);
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .detailSection > :is(.detailSectionContent, .trackSelections:not(.hide), .recordingFields:not(.hide), .itemDetailsGroup:has(.detailsGroupItem:not(.hide))) {
+  margin-bottom: var(--jfk-row-tail) !important;
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .detailSection > :is(.trackSelections, .recordingFields, .itemDetailsGroup:has(.detailsGroupItem:not(.hide))) {
+  margin-top: var(--jfk-gap) !important;
+}
+/* An empty details box (an episode with no studio, genre or tag) draws
+ * nothing, and takes no space either: jellyfin-web's 1.5em over it put 7px
+ * more under the Video/Audio/Subtitles box than under any other. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .detailSection > .itemDetailsGroup:not(:has(.detailsGroupItem:not(.hide))) {
+  margin-top: 0 !important;
+}
+/* jellyfin-web gives the last section it lays out 40px under it (14 on a
+ * phone), as the page's end. It is not the last on these pages -- a movie's
+ * Collections row has More Like This after it, a season's episode list has Cast
+ * & Crew -- and the page ends in its own 5em of padding regardless. */
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .detailVerticalSection.verticalSection-extrabottompadding {
+  margin-bottom: 0;
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .detailPagePrimaryContent {
+  padding-bottom: 0 !important;
+}
+:is(.layout-desktop, .layout-mobile) #itemDetailPage .detailPageSecondaryContainer {
+  padding-top: 0 !important;
+}
+/* On a phone the second column (Cast & Crew, More Like This...) starts where
+ * the first does: jellyfin-web pads it 3.3% and the first 5%, so its titles
+ * and cards stood 7px left of the description box and the rows above. */
+.layout-mobile #itemDetailPage .detailPageSecondaryContainer {
+  padding-left: max(env(safe-area-inset-left), 5%) !important;
+}
+
 /* On a season page the season's original title follows the series name and
  * Jellyfish's " -" (theme.css adds the dash when there is an .itemName.subtitle;
  * the season's "Season 2" subtitle is hidden by vault's branding CSS, which
