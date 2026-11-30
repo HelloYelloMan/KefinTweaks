@@ -558,7 +558,7 @@
         {
             name: 'overviewClampFix',
             script: 'overviewClampFix.js',
-            css: 'overviewClampFix.css',
+            css: null,
             dependencies: [],
             description: "Decides an item page's Show more again whenever it can change -- the text, the clamp, the description's width, a font finishing loading -- instead of once as the text is drawn."
         },

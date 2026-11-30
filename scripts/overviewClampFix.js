@@ -23,6 +23,22 @@
     'use strict';
 
     const CLAMP = 'detail-clamp-text';
+
+    // The description is markdown, <p> with jellyfin-web's 1em margins. Clamped
+    // it is a box of its own that holds the first paragraph's top margin inside
+    // it, under its own 1em; expanded the two collapse into one, so the text
+    // jumped 14px up on Show more. The last paragraph's bottom margin counted as
+    // hidden text, so a description that fitted came with a Show more that
+    // opened nothing. Both margins go, on every skin (2026-11-30). Added from
+    // here rather than as a stylesheet: the stored injector list only follows
+    // the set of script names, so a stylesheet added to a script never loads.
+    if (!document.getElementById('kefin-overview-clamp-fix')) {
+        const style = document.createElement('style');
+        style.id = 'kefin-overview-clamp-fix';
+        style.textContent = '#itemDetailPage .overview > bdi > :first-child { margin-top: 0; }\n' +
+            '#itemDetailPage .overview > bdi > :last-child { margin-bottom: 0; }';
+        document.head.appendChild(style);
+    }
     const watched = new WeakSet();
     let resizeObserver = null;
 
