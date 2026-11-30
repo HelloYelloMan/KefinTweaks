@@ -884,7 +884,9 @@
             Array.from(row.children)
                 .filter((child) => child.matches('.sectionTitle, .vt-seasons-title')
                     || child.querySelector('.card[data-type="Season"]'))
-                .forEach((child) => { child.style.display = 'none'; });
+                // !important: the title's wrapper is a .sectionTitleContainer,
+                // which KefinTweaks lays out with display: flex !important.
+                .forEach((child) => { child.style.setProperty('display', 'none', 'important'); });
             if (!Array.from(row.children).some((child) => getComputedStyle(child).display !== 'none')) {
                 row.style.display = 'none';
             }
