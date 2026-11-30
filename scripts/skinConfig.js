@@ -797,8 +797,8 @@
                         enabled: true
                     },
                     {
-                        // The item page's cover art fills the column's height,
-                        // up to Abyss's size; skinManager.js sets the size.
+                        // The item page's cover art at Abyss's size, set by
+                        // the window alone so it is that size from the first paint.
                         name: 'Larger cover art, up to Abyss\'s size',
                         url: `${getKefinTweaksRoot()}skins/optional/Jellyfish/largerCoverArt.css`,
                         enabled: true
