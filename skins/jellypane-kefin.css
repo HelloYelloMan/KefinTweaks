@@ -10,3 +10,9 @@
 .layout-desktop .libraryPage:not(.noSecondaryNavPage) {
 	padding-top: 0 !important;
 }
+/* ElegantFin clamps the item page description with .detail-clamp-text {margin-top: 0},
+ * so Show more put its 1em back and the text dropped 15px. Expanded keeps the clamped
+ * margin: the text stays where it is (2026-11-30). */
+#itemDetailPage .overview:not(.detail-clamp-text) {
+  margin-top: 0;
+}
