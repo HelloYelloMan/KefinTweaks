@@ -5298,8 +5298,11 @@
             const secondaryText = document.createElement('div');
             secondaryText.className = 'cardText cardTextCentered cardText-secondary';
             const episodeLink = document.createElement('a');
+            // A file holding several episodes reads S1:E1-4, as Jellyfin's own labels do
+            const episodeRange = item.IndexNumberEnd && item.IndexNumberEnd !== item.IndexNumber
+                ? `${item.IndexNumber}-${item.IndexNumberEnd}` : `${item.IndexNumber}`;
             const episodeName =
-                item.IndexNumber && item.ParentIndexNumber ? `S${item.ParentIndexNumber}:E${item.IndexNumber} - ${item.Name}` : item.Name;
+                item.IndexNumber && item.ParentIndexNumber ? `S${item.ParentIndexNumber}:E${episodeRange} - ${item.Name}` : item.Name;
             episodeLink.href = `${ApiClient._serverAddress}/web/#/details?id=${itemId}&serverId=${serverId}`;
             episodeLink.className = 'itemAction textActionButton';
             if (!isCustomCard) episodeLink.setAttribute('data-id', itemId);
