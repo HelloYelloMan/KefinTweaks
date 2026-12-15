@@ -13,5 +13,5 @@ Cause (read, 2026-12-15): Vault Tweaks' themeMediaCastFix.js shows the video at 
 - [x] Jellyfish: the same in skins/jellyfish-kefin.css, matched to how Jellyfish draws an item page's backdrop
 - [x] Compare screenshots before/after on both skins; pseudo-fullscreen (watching the video) still undimmed
   Result 2026-12-15: both skins dim with the same layer, .backgroundContainer.withBackdrop at .86 (Default rgb(16,16,16), Jellyfish rgb(7,8,11), measured on the live page; Jellyfish's item backdrop is the global one too). Fix: a ::after on .kefin-theme-video-container in that colour (var(--jf-palette-background-default)) at .86, excluded in pseudo-fullscreen and the phone in-page variant. Computed layer matched the skin's own exactly; Nozoki Ana now reads like a backdrop page on both. Test account claude's theme videos were turned on (server setting themeMedia.videos) for the test and left on.
-- [ ] Commit, dry-run and run tools/deploy.py; check live
+- [x] Commit, dry-run and run tools/deploy.py; check live (deployed 4cc3875 2026-12-15; live on both skins the layer over the video matched the skin's own scrim)
 - [ ] He checks it on his own browser
