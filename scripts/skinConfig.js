@@ -802,6 +802,14 @@
                         name: 'Larger cover art, up to Abyss\'s size',
                         url: `${getKefinTweaksRoot()}skins/optional/Jellyfish/largerCoverArt.css`,
                         enabled: true
+                    },
+                    {
+                        // Robert's ask (2026-12-15): the item page's backdrop and
+                        // theme video without the dim; the panels get a dark tint
+                        // and standalone text a shadow instead.
+                        name: 'Undimmed backdrop and theme video (dimmed panels, shadowed text)',
+                        url: `${getKefinTweaksRoot()}skins/optional/Jellyfish/undimmedBackdrop.css`,
+                        enabled: false
                     }
                 ],
                 colorSchemes: [
