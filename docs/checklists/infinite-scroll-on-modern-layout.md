@@ -14,5 +14,5 @@ Scope: Series tab of TV libraries, Movies tab of movie libraries (what the legac
 - [x] Inspect the live 12.4 modern library page headless (as `claude`): grid markup, the Items request URL, pagination controls
 - [x] Write the modern-layout path in scripts/infiniteScroll.js
 - [x] Test headless on vault (2026-12-14, as claude, file served over vault's copy): Anime 100 -> 400 cards no duplicates; React's Next clears ours and ours start at its page end; letter K clears; Movies 100+54 = all 154; cold reload same; unplayed + 2 genres + newest-first: our 100 = React's page 2 in order; legacy layout still appends into the grid. Blank console [exception] on every load is there without this change too.
-- [ ] Commit in the fork, dry-run and run tools/deploy.py
+- [x] Commit in the fork, dry-run and run tools/deploy.py (1aadaab + comment follow-up, 2026-12-14)
 - [ ] Report to him; ask him to check on his own browser

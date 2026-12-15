@@ -766,7 +766,8 @@
 
         // Jellyfin 12's modern layout renders library grids with React and pages
         // them with its own controls; cards appended into its container vanish on
-        // the next render and throw off the paging. Legacy layout only.
+        // the next render and throw off the paging. This path is the legacy
+        // layout's; the modern one has its own below (modernCheck).
         if (window.KefinTweaksUtils?.isModernUI?.()) return false;
 
         const page = getCurrentPage();
