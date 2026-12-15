@@ -167,3 +167,28 @@
 	clear: left;
 	margin-left: calc(3.3vw - 32.45vw);
 }
+
+/* Give the Vault Tweaks theme video the same dimming as the backdrop.
+ *
+ * Default dims a backdrop with the page layer over it: .backgroundContainer
+ * in the page colour, at opacity .86 once it has .withBackdrop (jellyfin-web
+ * 12.4, themes/_base/_theme.scss). The theme video sits under that layer at
+ * body.firstChild, and while it shows, themeMediaCastFix.js makes the layer
+ * transparent (transparentDocument, backgroundContainer-transparent), as
+ * jellyfin-web does for its own theme video. So the video played at full
+ * brightness under the overview, tags and links: a white frame washed them
+ * out and the credits ran through them (Nozoki Ana, 2026-12-15).
+ *
+ * This puts the same layer back over the video, on the video's own
+ * container, so it is there exactly while the video is and fades with it.
+ * Not in pseudo-fullscreen, where the video is the thing being watched, and
+ * not on a phone, where the video plays inside the page's own hero image
+ * (.kefin-theme-inpage in .itemBackdrop), which this layer never covers. */
+.kefin-theme-video-container:not(.kefin-theme-pseudo-fs):not(.kefin-theme-inpage)::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--jf-palette-background-default, #101010);
+	opacity: .86;
+	pointer-events: none;
+}
