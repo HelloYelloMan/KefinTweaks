@@ -415,3 +415,27 @@ html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) :is(.detailPagePrimary
     -webkit-line-clamp: 8;
   }
 }
+/* A theme video on a series with no backdrop image gets the backdrop's dim.
+ *
+ * The skin dims a backdrop with the page layer over it (.backgroundContainer
+ * .withBackdrop: the page colour at .86). While a Vault Tweaks theme video
+ * plays, themeMediaCastFix.js switches the page to transparent as jellyfin-web
+ * does for its own, and jellyfin-web's rule for that (index.html) is
+ *     .backgroundContainer-transparent:not(.withBackdrop) { background-color: transparent !important }
+ * so the layer stays over the video when the series has backdrop images (No-Rin:
+ * dimmed once) and goes when it has none (Nozoki Ana: the video at full
+ * brightness under the text). This puts the same layer back in that one case,
+ * so every theme video is dimmed exactly once.
+ *
+ * Only while our video is a child of <body> (not pseudo-fullscreen, not the
+ * phone's in-page variant) on a visible item page (html.ef-detail-open, kept
+ * by elegantfin-haspatch.js), so the page layer of an episode being played is
+ * never touched. The :has() looks only at <body>'s children, which change on
+ * theme-video start and stop, so it costs nothing while browsing.
+ *
+ * An earlier version (4cc3875) put this layer on the video itself for every
+ * series, which dimmed backdrop series twice; rolled back in 7a70f2b. */
+html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-container:not(.kefin-theme-pseudo-fs)) .backgroundContainer.backgroundContainer-transparent:not(.withBackdrop) {
+	background-color: var(--jf-palette-background-default) !important;
+	opacity: .86;
+}
