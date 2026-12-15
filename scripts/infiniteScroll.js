@@ -80,15 +80,15 @@
         return loadingDiv;
     }
     
-    // Show loading indicator
-    function showLoadingIndicator() {
+    // Show loading indicator (after `anchor` when given, else after the legacy grid)
+    function showLoadingIndicator(anchor) {
         let loadingIndicator = document.getElementById('infinite-scroll-loading-indicator');
-        
+
         if (!loadingIndicator) {
             loadingIndicator = createLoadingIndicator();
-            
+
             // Find the container and append the loading indicator as a sibling
-            const container = getContainer();
+            const container = anchor || getContainer();
             if (container && container.parentNode) {
                 container.parentNode.insertBefore(loadingIndicator, container.nextSibling);
             } else {
@@ -866,7 +866,265 @@
     }
 
     startInfiniteScrollHook();
-    
+
+    // ---------------------------------------------------------------------
+    // Jellyfin 12 modern (React) layout
+    //
+    // React owns the library grid there: cards appended into it vanish on its
+    // next render. So React's grid is left alone, and the pages after it go
+    // into a container of our own placed right after it.
+    //
+    // The query is React's own, rebuilt from the view settings React keeps in
+    // localStorage ("<view> - <libraryId>"; written synchronously on every
+    // sort, filter, letter and page change) the way jellyfin-web 12.4's
+    // useFetchItems/utils/items.ts build it. Reading the request React sent
+    // instead proved unreliable: resource timing sometimes never reported it,
+    // and a stale query put React's next page into our cards a second time.
+    //
+    // Series tab of a TV library and Movies tab of a movie library only: the
+    // two grids the legacy layout's infinite scroll covered.
+    // ---------------------------------------------------------------------
+    const MODERN_CLASS = 'kt-infinite-scroll-modern';
+    const MODERN_VIEWS = {
+        tv: { view: 'series', itemType: 'Series' },
+        movies: { view: 'movies', itemType: 'Movie' }
+    };
+    const modern = {
+        signature: null,
+        reactContainer: null,
+        own: null,
+        hasMore: true,
+        loading: false,
+        generation: 0
+    };
+
+    function storageGet(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+
+    // The library tab on screen, as jellyfin-web's useCurrentTab picks it:
+    // ?tab=, else the library's landing view, else the first tab.
+    function getModernView() {
+        const match = window.location.hash.match(/^#\/(tv|movies)\?/);
+        if (!match) return null;
+        const config = MODERN_VIEWS[match[1]];
+        const parentId = getParentId();
+        if (!parentId) return null;
+        const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+        const tab = params.get('tab');
+        if (tab !== null) {
+            if (parseInt(tab, 10) !== 0) return null;
+        } else {
+            const landing = storageGet(`${ApiClient.getCurrentUserId()}-landing-${parentId}`);
+            // The grid is index 0 and the default; any other known landing view is another tab.
+            if (landing && landing !== config.view) return null;
+        }
+        return { ...config, parentId };
+    }
+
+    function getModernReactContainer() {
+        const page = document.querySelector('.libraryPage:not(.hide)');
+        if (!page) return null;
+        const container = page.querySelector(`.itemsContainer:not(.${MODERN_CLASS})`);
+        // Grid view only: list view rows are not cards.
+        if (!container || !container.querySelector(':scope > .card')) return null;
+        return container;
+    }
+
+    function countCards(container) {
+        return container ? container.querySelectorAll(':scope > .card').length : 0;
+    }
+
+    function getPageSize() {
+        const stored = parseInt(storageGet(`${ApiClient.getCurrentUserId()}-libraryPageSize`), 10);
+        if (stored === 0) return 0; // Display settings: no paging
+        return stored > 0 ? stored : 100;
+    }
+
+    // jellyfin-web 12.4 fetchGetItemsViewByType, default branch, for Series/Movies.
+    function buildModernQuery(view, settings, startIndex, limit) {
+        const filters = settings.Filters || {};
+        const has = (list, value) => Array.isArray(list) && list.includes(value);
+        const imageType = settings.ImageType || 'Primary';
+        const fields = ['MediaSourceCount'];
+        if (imageType === 'Primary') fields.push('PrimaryImageAspectRatio');
+        const params = {
+            userId: ApiClient.getCurrentUserId(),
+            recursive: true,
+            imageTypeLimit: 1,
+            parentId: view.parentId,
+            enableImageTypes: `${imageType},Backdrop`,
+            fields: fields.join(','),
+            sortBy: (settings.SortBy && settings.SortBy.length ? settings.SortBy : ['SortName']).join(','),
+            sortOrder: settings.SortOrder || 'Ascending',
+            includeItemTypes: view.itemType,
+            startIndex,
+            limit,
+            // getFeatureFilters
+            hasSubtitles: has(filters.Features, 'HasSubtitles') || undefined,
+            hasTrailer: has(filters.Features, 'HasTrailer') || undefined,
+            hasSpecialFeature: has(filters.Features, 'HasSpecialFeature') || undefined,
+            hasThemeSong: has(filters.Features, 'HasThemeSong') || undefined,
+            hasThemeVideo: has(filters.Features, 'HasThemeVideo') || undefined,
+            // getEpisodeFilter (isMissing/isUnaired apply to the Episodes tab only)
+            parentIndexNumber: has(filters.EpisodeFilter, 'ParentIndexNumber') ? 0 : undefined,
+            // getVideoBasicFilter (IsSD wins over IsHD, as there)
+            isHd: has(filters.VideoBasicFilter, 'IsSD') ? false : has(filters.VideoBasicFilter, 'IsHD') ? true : undefined,
+            is4K: has(filters.VideoBasicFilter, 'Is4K') || undefined,
+            is3D: has(filters.VideoBasicFilter, 'Is3D') || undefined
+        };
+        // The server reads genres, officialRatings and tags pipe-delimited, the rest comma-delimited.
+        const lists = {
+            Status: ['filters', ','], Genres: ['genres', '|'], OfficialRatings: ['officialRatings', '|'],
+            Tags: ['tags', '|'], Years: ['years', ','], SeriesStatus: ['seriesStatus', ','],
+            VideoTypes: ['videoTypes', ','], StudioIds: ['studioIds', ','],
+            AudioLanguages: ['audioLanguages', ','], SubtitleLanguages: ['subtitleLanguages', ',']
+        };
+        for (const [name, [param, sep]] of Object.entries(lists)) {
+            if (Array.isArray(filters[name]) && filters[name].length) params[param] = filters[name].join(sep);
+        }
+        // getAlphaPickerQuery
+        if (settings.Alphabet) {
+            if (settings.Alphabet === '#') params.nameLessThan = 'A';
+            else params.nameStartsWith = settings.Alphabet;
+        }
+        for (const key of Object.keys(params)) {
+            if (params[key] === undefined) delete params[key];
+        }
+        return ApiClient.getUrl('Items', params);
+    }
+
+    function resetModern() {
+        modern.generation += 1;
+        modern.signature = null;
+        modern.reactContainer = null;
+        modern.hasMore = true;
+        modern.loading = false;
+        if (modern.own) {
+            modern.own.remove();
+            modern.own = null;
+        }
+        hideLoadingIndicator();
+    }
+
+    function ensureOwnContainer(reactContainer) {
+        if (!modern.own) {
+            const own = document.createElement('div');
+            own.setAttribute('is', 'emby-itemscontainer');
+            own.className = `itemsContainer vertical-wrap padded-left padded-right ${MODERN_CLASS}`;
+            modern.own = own;
+        }
+        // React may re-insert its own nodes after ours; keep ours right after its grid.
+        if (reactContainer.nextSibling !== modern.own) {
+            reactContainer.parentNode.insertBefore(modern.own, reactContainer.nextSibling);
+        }
+        return modern.own;
+    }
+
+    // Our cards belong to one React page of one query. Anything React changes
+    // (a sort, filter or letter, its own Next page, another library) clears them.
+    function syncModernState() {
+        if (!window.KefinTweaksUtils?.isModernUI?.()) return null;
+        if (window.KefinTweaksConfig?.scripts?.infiniteScroll === false) return null;
+        if (typeof ApiClient === 'undefined' || !window.cardBuilder?.buildCard) return null;
+
+        const view = getModernView();
+        const reactContainer = view && getModernReactContainer();
+        if (!view || !reactContainer) {
+            if (modern.own || modern.signature) resetModern();
+            return null;
+        }
+        const raw = storageGet(`${view.view} - ${view.parentId}`) || '';
+        const signature = `${view.parentId}|${getPageSize()}|${raw}`;
+        if (modern.signature !== signature || modern.reactContainer !== reactContainer) {
+            resetModern();
+            modern.signature = signature;
+            modern.reactContainer = reactContainer;
+            watchReactContainer(reactContainer);
+        }
+        let settings = {};
+        try { settings = JSON.parse(raw || '{}') || {}; } catch (e) { settings = {}; }
+        return { view, reactContainer, settings };
+    }
+
+    function modernCheck() {
+        const state = syncModernState();
+        if (!state || modern.loading || !modern.hasMore) return;
+
+        const pageSize = getPageSize();
+        if (pageSize === 0) { // React already shows everything
+            modern.hasMore = false;
+            return;
+        }
+
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
+        const distanceFromBottom = document.documentElement.scrollHeight - (scrollTop + window.innerHeight);
+        if (distanceFromBottom > window.innerHeight) return;
+
+        loadMoreModern(state, pageSize);
+    }
+
+    async function loadMoreModern({ view, reactContainer, settings }, pageSize) {
+        const generation = modern.generation;
+        const own = ensureOwnContainer(reactContainer);
+        const startIndex = (settings.StartIndex || 0) + countCards(reactContainer) + countCards(own);
+        const url = buildModernQuery(view, settings, startIndex, pageSize);
+
+        modern.loading = true;
+        addInfiniteScrollCSS();
+        showLoadingIndicator(own);
+        LOG('Modern layout: loading', { startIndex });
+
+        try {
+            const result = await ApiClient.getJSON(url);
+            if (generation !== modern.generation) return; // React moved on meanwhile
+            const items = result?.Items || [];
+            const cardFormat = inferCardFormatFromContainer(reactContainer);
+            items.forEach((item, index) => {
+                const card = window.cardBuilder.buildCard(item, false, cardFormat);
+                card.setAttribute('data-index', startIndex + index);
+                own.appendChild(card);
+            });
+            if (typeof window.cardBuilder.registerLazyImagesIn === 'function') {
+                window.cardBuilder.registerLazyImagesIn(own);
+            }
+            const total = result?.TotalRecordCount;
+            modern.hasMore = items.length > 0
+                && (typeof total === 'number' ? startIndex + items.length < total : true);
+            LOG('Modern layout: loaded', { loaded: items.length, total, hasMore: modern.hasMore });
+        } catch (err) {
+            ERR('Modern layout: load failed', err);
+            if (generation === modern.generation) modern.hasMore = false;
+        } finally {
+            if (generation === modern.generation) {
+                modern.loading = false;
+                hideLoadingIndicator();
+                // A tall screen may still be near the bottom after one page.
+                setTimeout(modernCheck, 250);
+            }
+        }
+    }
+
+    // React swaps its cards (a new page or query) or its whole grid (while
+    // loading) without the window scrolling; clear our cards at once rather
+    // than on the next scroll. Settings are written before React re-renders,
+    // so the check sees the new signature.
+    let reactObserver = null;
+    function watchReactContainer(reactContainer) {
+        if (reactObserver) reactObserver.disconnect();
+        reactObserver = new MutationObserver(() => syncModernState());
+        reactObserver.observe(reactContainer, { childList: true });
+        if (reactContainer.parentNode) reactObserver.observe(reactContainer.parentNode, { childList: true });
+    }
+
+    let modernScrollTimeout = null;
+    function handleModernScroll() {
+        if (modernScrollTimeout) clearTimeout(modernScrollTimeout);
+        modernScrollTimeout = setTimeout(modernCheck, 100);
+    }
+
+    window.addEventListener('scroll', handleModernScroll, { passive: true });
+
     // Cleanup function
     function cleanup() {
         window.removeEventListener("scroll", handleScroll);
