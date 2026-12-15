@@ -1,0 +1,15 @@
+# Jellyfish: card overlay buttons visible on light art
+
+Started 2026-12-15.
+
+Goal: on Jellyfish, a card's overlay buttons (watchlist, watched, favourite, more) stay visible over light card art.
+
+His report, 2026-12-15, with two screenshots (I'm Dating a Dark Summoner S1:E11 episode card on pink art; Science Fell in Love poster card on white art): "Card buttons can be nearly to completely invisible becasue jellyfish doesnt dim a card or had shadows for these buttons. can you check if this is due to some change we have done? or is it just default jellyfish? either way, id like a fix. maybe a soft drop shadow for the icons?"
+
+- [x] Find the cause: our changes (jellyfish-kefin.css card hover fixes, cardBuilder, Vault Tweaks) or stock Jellyfish
+  Stock Jellyfish (2026-12-15): theme.css "Hover Color for Movie Card Overlays" sets the overlay to var(--secondary-background-transparent), a light rgba(236,241,250,.2), in place of jellyfin-web's black .5 dim; its "dimming overlay" ::before is z-index -1, behind the picture. Our sidecar rule only keeps that same tint through the fade-out (Jellyfish now does this too).
+- [x] Fix in skins/jellyfish-kefin.css: a soft drop shadow on the overlay button icons (his suggestion)
+- [x] Test headless as claude on light art: a KefinTweaks home-row card and a native card (library grid / item page), hovered
+  Rule: .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) { filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)) drop-shadow(0 0 5px rgba(0,0,0,.4)) }. Science Fell in Love (React library card, white art): icons invisible before, all five visible after. Eromanga Sensei episode (KefinTweaks home card, mid-tone): visible before, slightly crisper after.
+- [ ] Commit, dry-run and run tools/deploy.py; check live
+- [ ] He checks it on his own browser

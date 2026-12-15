@@ -439,3 +439,21 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
 	background-color: var(--jf-palette-background-default) !important;
 	opacity: .86;
 }
+
+/* Card overlay buttons keep a soft shadow, so they show on light card art.
+ *
+ * jellyfin-web dims a hovered card with black at .5 behind its buttons.
+ * Jellyfish replaces that with its frosted tint (theme.css, "Hover Color for
+ * Movie Card Overlays": var(--secondary-background-transparent), a light
+ * rgba(236, 241, 250, .2) in the default scheme), and its own "dimming
+ * overlay" is a ::before at z-index -1, behind the picture, so it never
+ * shows. On a light poster or still the white icons were nearly to
+ * completely invisible (Robert, 2026-12-15: Science Fell in Love, I'm Dating
+ * a Dark Summoner). Stock Jellyfish, not one of our changes.
+ *
+ * A shadow on the icon itself, both kinds: icon-font spans (KefinTweaks'
+ * cards, the watchlist button) and React's SVG icons (library grids). The
+ * overlay sits at opacity 0 until hovered, so the filter is only drawn then. */
+.cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+}
