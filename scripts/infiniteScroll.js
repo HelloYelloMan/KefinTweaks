@@ -871,9 +871,13 @@
     // ---------------------------------------------------------------------
     // Jellyfin 12 modern (React) layout
     //
-    // React owns the library grid there: cards appended into it vanish on its
-    // next render. So React's grid is left alone, and the pages after it go
-    // into a container of our own placed right after it.
+    // React owns the library grid there. The pages after React's go into that
+    // same grid, so they flow on from its last, often half-full, row (a
+    // container of our own below it started a new row and left React's last
+    // card alone on its line). React does not track nodes it did not create:
+    // it keeps them while it updates its own cards, and drops them only with
+    // the whole grid (a new query, which clears ours anyway). Should it append
+    // a card after ours or drop ours, the observer puts ours back at the end.
     //
     // The query is React's own, rebuilt from the view settings React keeps in
     // localStorage ("<view> - <libraryId>"; written synchronously on every
@@ -885,7 +889,7 @@
     // Series tab of a TV library and Movies tab of a movie library only: the
     // two grids the legacy layout's infinite scroll covered.
     // ---------------------------------------------------------------------
-    const MODERN_CLASS = 'kt-infinite-scroll-modern';
+    const OWN_CARD_CLASS = 'kt-infinite-scroll-card';
     const MODERN_VIEWS = {
         tv: { view: 'series', itemType: 'Series' },
         movies: { view: 'movies', itemType: 'Movie' }
@@ -893,7 +897,7 @@
     const modern = {
         signature: null,
         reactContainer: null,
-        own: null,
+        cards: [],
         hasMore: true,
         loading: false,
         generation: 0
@@ -926,14 +930,14 @@
     function getModernReactContainer() {
         const page = document.querySelector('.libraryPage:not(.hide)');
         if (!page) return null;
-        const container = page.querySelector(`.itemsContainer:not(.${MODERN_CLASS})`);
+        const container = page.querySelector('.itemsContainer');
         // Grid view only: list view rows are not cards.
         if (!container || !container.querySelector(':scope > .card')) return null;
         return container;
     }
 
-    function countCards(container) {
-        return container ? container.querySelectorAll(':scope > .card').length : 0;
+    function countReactCards(container) {
+        return container ? container.querySelectorAll(`:scope > .card:not(.${OWN_CARD_CLASS})`).length : 0;
     }
 
     function getPageSize() {
@@ -1001,25 +1005,23 @@
         modern.reactContainer = null;
         modern.hasMore = true;
         modern.loading = false;
-        if (modern.own) {
-            modern.own.remove();
-            modern.own = null;
-        }
+        modern.cards.forEach((card) => card.remove());
+        modern.cards = [];
         hideLoadingIndicator();
     }
 
-    function ensureOwnContainer(reactContainer) {
-        if (!modern.own) {
-            const own = document.createElement('div');
-            own.setAttribute('is', 'emby-itemscontainer');
-            own.className = `itemsContainer vertical-wrap padded-left padded-right ${MODERN_CLASS}`;
-            modern.own = own;
+    // Our cards, in order, at the very end of React's grid.
+    function placeOwnCards() {
+        const container = modern.reactContainer;
+        const cards = modern.cards;
+        if (!container || !container.isConnected || !cards.length) return;
+        const kids = container.children;
+        const offset = kids.length - cards.length;
+        let inPlace = offset >= 0;
+        for (let i = 0; inPlace && i < cards.length; i++) {
+            if (kids[offset + i] !== cards[i]) inPlace = false;
         }
-        // React may re-insert its own nodes after ours; keep ours right after its grid.
-        if (reactContainer.nextSibling !== modern.own) {
-            reactContainer.parentNode.insertBefore(modern.own, reactContainer.nextSibling);
-        }
-        return modern.own;
+        if (!inPlace) container.append(...cards);
     }
 
     // Our cards belong to one React page of one query. Anything React changes
@@ -1032,7 +1034,7 @@
         const view = getModernView();
         const reactContainer = view && getModernReactContainer();
         if (!view || !reactContainer) {
-            if (modern.own || modern.signature) resetModern();
+            if (modern.cards.length || modern.signature) resetModern();
             return null;
         }
         const raw = storageGet(`${view.view} - ${view.parentId}`) || '';
@@ -1067,13 +1069,12 @@
 
     async function loadMoreModern({ view, reactContainer, settings }, pageSize) {
         const generation = modern.generation;
-        const own = ensureOwnContainer(reactContainer);
-        const startIndex = (settings.StartIndex || 0) + countCards(reactContainer) + countCards(own);
+        const startIndex = (settings.StartIndex || 0) + countReactCards(reactContainer) + modern.cards.length;
         const url = buildModernQuery(view, settings, startIndex, pageSize);
 
         modern.loading = true;
         addInfiniteScrollCSS();
-        showLoadingIndicator(own);
+        showLoadingIndicator(reactContainer);
         LOG('Modern layout: loading', { startIndex });
 
         try {
@@ -1081,13 +1082,17 @@
             if (generation !== modern.generation) return; // React moved on meanwhile
             const items = result?.Items || [];
             const cardFormat = inferCardFormatFromContainer(reactContainer);
+            const fragment = document.createDocumentFragment();
             items.forEach((item, index) => {
                 const card = window.cardBuilder.buildCard(item, false, cardFormat);
                 card.setAttribute('data-index', startIndex + index);
-                own.appendChild(card);
+                card.classList.add(OWN_CARD_CLASS);
+                modern.cards.push(card);
+                fragment.appendChild(card);
             });
+            reactContainer.appendChild(fragment);
             if (typeof window.cardBuilder.registerLazyImagesIn === 'function') {
-                window.cardBuilder.registerLazyImagesIn(own);
+                window.cardBuilder.registerLazyImagesIn(reactContainer);
             }
             const total = result?.TotalRecordCount;
             modern.hasMore = items.length > 0
@@ -1109,14 +1114,59 @@
     // React swaps its cards (a new page or query) or its whole grid (while
     // loading) without the window scrolling; clear our cards at once rather
     // than on the next scroll. Settings are written before React re-renders,
-    // so the check sees the new signature.
+    // so the check sees the new signature. Otherwise keep ours at the end.
     let reactObserver = null;
     function watchReactContainer(reactContainer) {
         if (reactObserver) reactObserver.disconnect();
-        reactObserver = new MutationObserver(() => syncModernState());
+        reactObserver = new MutationObserver(() => {
+            if (syncModernState()) placeOwnCards();
+        });
         reactObserver.observe(reactContainer, { childList: true });
         if (reactContainer.parentNode) reactObserver.observe(reactContainer.parentNode, { childList: true });
     }
+
+    // jellyfin-web 12.4 keeps the page number in the view settings, so a
+    // library opens on whatever page Next last reached -- item 101 on, with
+    // the first hundred out of reach of a scroll. With infinite scroll every
+    // visit starts on page 1. React's own Next still works within a visit.
+    // useLocalStorage (usehooks-ts) re-reads its key on a 'local-storage'
+    // event in the same tab, so a grid already drawn refetches page 1.
+    let pageOneHref = null;
+    function startOnPageOne() {
+        if (!window.KefinTweaksUtils?.isModernUI?.()) return;
+        if (window.KefinTweaksConfig?.scripts?.infiniteScroll === false) return;
+        if (typeof ApiClient === 'undefined' || !ApiClient.getCurrentUserId?.()) return;
+        // onViewPage can fire two or three times for one navigation.
+        if (pageOneHref === window.location.href) return;
+        const view = getModernView();
+        if (!view) return;
+        pageOneHref = window.location.href;
+        const key = `${view.view} - ${view.parentId}`;
+        let settings;
+        try { settings = JSON.parse(storageGet(key) || 'null'); } catch (e) { return; }
+        if (!settings || !(settings.StartIndex > 0)) return;
+        const was = settings.StartIndex;
+        settings.StartIndex = 0;
+        try {
+            localStorage.setItem(key, JSON.stringify(settings));
+            window.dispatchEvent(new StorageEvent('local-storage', { key }));
+            LOG('Modern layout: opened on page 1 instead of item', was + 1);
+        } catch (e) { /* storage blocked */ }
+    }
+
+    function hookModernNavigation() {
+        const utils = window.KefinTweaksUtils;
+        if (!utils?.onViewPage) {
+            setTimeout(hookModernNavigation, 500);
+            return;
+        }
+        utils.onViewPage(() => {
+            // Leaving a library: coming back is a new visit.
+            if (!/^#\/(tv|movies)\?/.test(window.location.hash)) pageOneHref = null;
+            startOnPageOne();
+        });
+    }
+    hookModernNavigation();
 
     let modernScrollTimeout = null;
     function handleModernScroll() {

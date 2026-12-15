@@ -15,4 +15,8 @@ Scope: Series tab of TV libraries, Movies tab of movie libraries (what the legac
 - [x] Write the modern-layout path in scripts/infiniteScroll.js
 - [x] Test headless on vault (2026-12-14, as claude, file served over vault's copy): Anime 100 -> 400 cards no duplicates; React's Next clears ours and ours start at its page end; letter K clears; Movies 100+54 = all 154; cold reload same; unplayed + 2 genres + newest-first: our 100 = React's page 2 in order; legacy layout still appends into the grid. Blank console [exception] on every load is there without this change too.
 - [x] Commit in the fork, dry-run and run tools/deploy.py (1aadaab + comment follow-up; deployed 6c1f91f 2026-12-14, live check as claude: 200 cards loaded after React's page, no duplicates)
-- [ ] Report to him; ask him to check on his own browser
+- [x] Report to him; ask him to check on his own browser (2026-12-14)
+- [x] His feedback 2026-12-14 on his screenshot: "that doesnt look very good" (React's last row half-full, The Odyssey alone, ours on a new row). Fixed: our cards now go into React's own grid after its cards and continue its last row; a MutationObserver puts them back at the end if React appends after them or drops them. Checked: same row, all 154 movies, no duplicates, cards survive React redrawing after a favourite toggle.
+- [x] His report 2026-12-14: "the library pages are starting on the second page, so stoarting at item 101". Cause: jellyfin-web 12.4 saves StartIndex in the view settings, so a library reopens on the page Next last reached. Fixed: every visit to a library resets StartIndex to 0 (localStorage + the 'local-storage' event usehooks-ts listens for); Next within a visit still works. Checked: saved 101 opened on 1-100; Next went to 101-154; leaving and returning opened 1-100.
+- [ ] Deploy the two fixes and check live
+- [ ] He checks it on his own browser
