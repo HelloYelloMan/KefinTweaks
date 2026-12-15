@@ -11,5 +11,5 @@ His report, 2026-12-15, with two screenshots (I'm Dating a Dark Summoner S1:E11 
 - [x] Fix in skins/jellyfish-kefin.css: a soft drop shadow on the overlay button icons (his suggestion)
 - [x] Test headless as claude on light art: a KefinTweaks home-row card and a native card (library grid / item page), hovered
   Rule: .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) { filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)) drop-shadow(0 0 5px rgba(0,0,0,.4)) }. Science Fell in Love (React library card, white art): icons invisible before, all five visible after. Eromanga Sensei episode (KefinTweaks home card, mid-tone): visible before, slightly crisper after.
-- [ ] Commit, dry-run and run tools/deploy.py; check live
+- [x] Commit, dry-run and run tools/deploy.py; check live (deployed 2026-12-15; live: the filter applies to the Science Fell in Love card icons)
 - [ ] He checks it on his own browser
