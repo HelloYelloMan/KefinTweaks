@@ -415,29 +415,3 @@ html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) :is(.detailPagePrimary
     -webkit-line-clamp: 8;
   }
 }
-/* Give the Vault Tweaks theme video the same dimming as the backdrop.
- *
- * Jellyfish dims an item page's backdrop as stock Jellyfin does: the page
- * layer, .backgroundContainer.withBackdrop, in the page colour at opacity
- * .86 over it (measured 2026-12-15: rgb(7, 8, 11), .86). Its detail panels
- * are a light tint, rgba(236, 241, 250, .2), with a blur, made to sit on
- * that dimmed picture. The theme video sits under the page layer at
- * body.firstChild, and while it shows, themeMediaCastFix.js makes the layer
- * transparent, as jellyfin-web does for its own theme video. So the video
- * played at full brightness: on a white frame the panels, the year and
- * rating, the overview and the section titles all but vanished (Nozoki Ana,
- * 2026-12-15).
- *
- * This puts the same layer back over the video, on the video's own
- * container, so it is there exactly while the video is and fades with it.
- * Not in pseudo-fullscreen, where the video is the thing being watched, and
- * not on a phone, where the video plays inside the page's own hero image
- * (.kefin-theme-inpage in .itemBackdrop), which this layer never covers. */
-.kefin-theme-video-container:not(.kefin-theme-pseudo-fs):not(.kefin-theme-inpage)::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	background-color: var(--jf-palette-background-default, rgb(7, 8, 11));
-	opacity: .86;
-	pointer-events: none;
-}
