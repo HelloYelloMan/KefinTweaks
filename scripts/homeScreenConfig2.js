@@ -2877,6 +2877,10 @@
 		smartWatchThreshold: 0, // -1 = no filtering, 0 = hide Played only, 1-100 = hide at/above this %
 		recentMinPercent: 35, // Minimum PlayedPercentage to qualify as a "recently watched" source
 		recentMaxDays: 30, // Max days since last interaction for "recently watched" sources
+		// Genres never picked for a genre discovery row, and kept out of seasonal
+		// rows: a film or series in one, and an episode of such a series (episodes
+		// carry no genres of their own). His ask 2026-12-15.
+		excludedGenres: ["Ecchi"],
 	};
 
 	const SEASONAL_THEME_SETTINGS = {

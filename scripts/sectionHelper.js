@@ -41,6 +41,59 @@
         };
     }
 
+    /** Excluded genre names as configured (DISCOVERY_SETTINGS.excludedGenres). */
+    function getExcludedGenres() {
+        const list = getDiscoverySettings().excludedGenres;
+        return Array.isArray(list) ? list.map((g) => String(g || '').trim()).filter(Boolean) : [];
+    }
+
+    /* Ids of every film and series in an excluded genre, fetched once per user
+     * and genre list. Jellyfin has no exclude-genre filter, and episodes have no
+     * genres, so seasonal rows filter against this set by Id and SeriesId. A
+     * failed fetch is not kept, so the next section tries again. */
+    let excludedTitleIdsCache = null;
+    function getExcludedTitleIds() {
+        const genres = getExcludedGenres();
+        if (!genres.length) return Promise.resolve(null);
+        const userId = ApiClient.getCurrentUserId();
+        const key = userId + '|' + genres.join('|').toLowerCase();
+        if (excludedTitleIdsCache?.key === key) return excludedTitleIdsCache.promise;
+        const promise = ApiClient.getJSON(ApiClient.getUrl(`Users/${userId}/Items`, {
+            Recursive: true,
+            IncludeItemTypes: 'Series,Movie',
+            Genres: genres.join('|'),
+            EnableImages: false,
+            EnableUserData: false
+        })).then((resp) => new Set((resp?.Items || []).map((i) => i.Id)))
+            .catch((err) => {
+                WARN('Excluded genres: title lookup failed', err);
+                if (excludedTitleIdsCache?.promise === promise) excludedTitleIdsCache = null;
+                return null;
+            });
+        excludedTitleIdsCache = { key, promise };
+        return promise;
+    }
+
+    /* Seasonal rows only. The filter runs first in post-processing, before
+     * cardBuilder.postProcessItems cuts the row to its Limit; a single-query row
+     * fetches twice its Limit, so it still fills after the filter. A multi-query
+     * row is filtered as fetched. */
+    function excludesGenres(sectionConfig) {
+        return sectionConfig?.type === 'seasonal' && getExcludedGenres().length > 0;
+    }
+    function widenForGenreExclusion(query) {
+        const limit = Number(query?.queryOptions?.Limit);
+        if (!(limit > 0)) return query;
+        return { ...query, queryOptions: { ...query.queryOptions, Limit: limit * 2 } };
+    }
+    function dropExcludedTitles(data, ids) {
+        const items = Array.isArray(data) ? data : data?.Items;
+        if (!ids || !Array.isArray(items)) return data;
+        const kept = items.filter((i) => !ids.has(i?.Id) && !(i?.SeriesId && ids.has(i.SeriesId)));
+        if (Array.isArray(data)) return kept;
+        return { ...data, Items: kept, TotalRecordCount: kept.length };
+    }
+
     function getPairKey(configId) {
         if (configId === 'genreMovies' || configId === 'spotlightGenre') return 'genre-movie';
         if (configId === 'genreSeries' || configId === 'spotlightGenreSeries') return 'genre-series';
@@ -373,10 +426,13 @@
 
         scheduleViewMoreUrl(sectionConfig);
 
+        const genreExclusion = excludesGenres(sectionConfig);
+        const widenQueries = genreExclusion && queriesToLoad.length === 1;
+        let excludedTitleIds = null; // set in ensureData before any postProcess
         const postProcess = (cfg, items) => {
-            let postProcessedItems = items;
+            let postProcessedItems = excludedTitleIds ? dropExcludedTitles(items, excludedTitleIds) : items;
             if (window.cardBuilder.postProcessItems) {
-                postProcessedItems = window.cardBuilder.postProcessItems(cfg, items);
+                postProcessedItems = window.cardBuilder.postProcessItems(cfg, postProcessedItems);
             }
             postProcessedItems = applyExcludeItemIdFilter(cfg, postProcessedItems);
             return sortItemsByConfiguredIds(cfg, postProcessedItems);
@@ -409,8 +465,13 @@
                         return [];
                     }
 
+                    if (genreExclusion) {
+                        excludedTitleIds = await getExcludedTitleIds();
+                    }
+
                     const results = [];
-                    for (const query of queriesToLoad) {
+                    for (const configuredQuery of queriesToLoad) {
+                        const query = widenQueries ? widenForGenreExclusion(configuredQuery) : configuredQuery;
                         let queryResult;
 
                         if (query.dataSource) {
@@ -1118,7 +1179,9 @@
                 : (settings.minGenreMovieCount ?? 50);
             const countField = itemType === 'Series' ? 'SeriesCount' : 'MovieCount';
             const dedupe = getGenreDedupeSet(itemType);
-            const eligible = pool.filter((g) => !dedupe.has(g.Id) && (g[countField] || 0) > minCount);
+            const excluded = new Set(getExcludedGenres().map((g) => g.toLowerCase()));
+            const eligible = pool.filter((g) => !dedupe.has(g.Id) && (g[countField] || 0) > minCount
+                && !excluded.has(String(g.Name || '').toLowerCase()));
             if (!eligible.length) return null;
             const selected = eligible[Math.floor(Math.random() * eligible.length)];
             dedupe.add(selected.Id);
