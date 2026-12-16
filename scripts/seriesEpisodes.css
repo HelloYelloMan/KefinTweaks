@@ -13,6 +13,16 @@
 	margin-right: calc(-1 * max(env(safe-area-inset-right),3.3%)) !important;
 }
 
+/* FORK: the row runs out to the screen edge (the margin above), but its
+ * scroller reaches past the section by its own padding, and nothing clips it
+ * any more (upstream dropped .detailSection's overflow: hidden), so the page
+ * scrolled sideways: 1619px wide in a 1600px window under Jellyfish, 1606 in
+ * 1590 under Default. Clipped at the page, not the section, so the cards
+ * still reach the screen edge. clip makes no scroll container. */
+#itemDetailPage[data-series-episodes-item-id] {
+	overflow-x: clip;
+}
+
 /* A series' seasons, and Vault Tweaks' Specials row beside them, stay hidden
  * until the episodes row is in (seriesEpisodes.js, markEpisodesPending), so
  * they first show where the row leaves them. Hidden, not removed: the space

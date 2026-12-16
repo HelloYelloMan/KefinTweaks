@@ -15,6 +15,8 @@ Findings (2026-12-16):
 - (note) Upstream moved to main on 2026-10-18 (3f67790 "Merge Experimental branch into main... finally!"); every later commit is on main, experimental has not moved since.
 - [x] #kefin Track upstream/main from now on. His words 2026-12-16: "we should switch to main and update to main then." / "I prefer to go with upstreams solutions to problems we have, except it they deviate greatly in functionality." / "You may do this, leaving the experimental branch as a backup" (origin/experimental stays where it is)
 - [ ] #kefin docs/upstream-sync.md: follow main, experimental kept as a frozen backup
-- [ ] #kefin Merge origin/vault's 75fa05b into local vault
-- [ ] #kefin Merge, resolve conflicts, adopt upstream's modern-layout infinite scroll where it covers ours
+- [x] #kefin Merge origin/vault's 75fa05b into local vault (3182d66, clean; local backup branch backup/pre-main-merge-20261216)
+- [x] #kefin Merge upstream/main, resolve conflicts (22df78b, local): 18 files, 34 hunks; what was adopted, kept and combined is in the commit message. Footprint vs upstream: 100 files +10,996/-471 before, 99 files +10,580/-452 after
+- (note) His words 2026-12-16, mid-merge: "Also they and learn from how upstream does things we've solved, but better"
+- [ ] #kefin Test the merge headless before pushing: home rows, modern-layout infinite scroll (incl. a library saved on page 2), series page (Evangelion specials order), breadcrumbs, Episode Grid
 - [ ] #kefin Verify (node --check, tests, loader entries, no conflict markers), push origin vault and mirror experimental/main, deploy

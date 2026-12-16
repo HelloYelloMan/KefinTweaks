@@ -1244,6 +1244,13 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
             return { available: false, latestTag: '' };
         }
 
+        // FORK: a self-hosted root is never behind an upstream release (see
+        // checkPinnedVersionUpdate). Upstream counted every one as "available",
+        // so the configuration page showed "Update Available!" on this fork.
+        if (!isGithubJsdelivrKefinRoot(root)) {
+            return { available: false, latestTag: '' };
+        }
+
         let latest;
         try {
             latest = await fetchLatestGithubRelease();

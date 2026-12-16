@@ -285,7 +285,6 @@
                         urls: [
                             `${getKefinTweaksRoot()}skins/ElegantFin-jellyfin-theme-build-latest-minified.css`,
                             `${getKefinTweaksRoot()}skins/elegant-kefin.css`,
-                            `${getKefinTweaksRoot()}skins/elegant-kefin-10.11.css`,
                             `${getKefinTweaksRoot()}skins/fin-kefin-10.11.css`
                         ]
                     }
