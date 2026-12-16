@@ -525,13 +525,18 @@ html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .
  * the page. As the card play button above: transparent, the icon in the
  * accent colour at the card's 32px, the same outline and soft shadow, and the
  * icon (not the button) growing 1.4x over .2s both ways. Jellyfish's dim of
- * the picture on hover is kept; it is the card overlay's tint. */
+ * the picture on hover is kept; it is the card overlay's tint.
+ * The button keeps room round the icon: the Lucide outline is a url() filter
+ * on the button, drawn only a little past the button's box, and with no
+ * padding the icon grown to 45px and its shadow were cut off at the edges
+ * (his screenshot 2026-12-16). .6em each side holds the grown icon and the
+ * 5px shadow. */
 html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton {
   background: transparent !important;
   color: var(--primary-accent-color) !important;
   width: auto !important;
   height: auto !important;
-  padding: 0 !important;
+  padding: .6em !important;
   border-radius: 0 !important;
   font-size: inherit !important;
   transform: none !important;
