@@ -111,12 +111,20 @@
 #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemMediaInfo > .mediaInfoItem {
   white-space: nowrap;
 }
-/* The overview: full width under them, as long as it is. */
+/* The overview: full width under them, cut to three lines with an ellipsis
+ * (his ask, 2026-12-16: "only shows a few lines"); the episode's own page has
+ * the whole text. -webkit-box is what line-clamp needs in Chromium and Gecko
+ * alike, and it counts lines across the overview's paragraphs. */
 #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItem-overview {
   grid-row: 4;
   height: auto !important;
   max-height: none !important;
   margin-top: .35em;
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 /* The overview is paragraphs: no browser margin above the first or below
  * the last, which opened a gap under the runtime line. */
