@@ -17,4 +17,3 @@ Findings (2026-12-15, vault):
   The filter runs first in postProcess, before cardBuilder.postProcessItems cuts the row to its Limit (a first version filtered in finish(), after the cut, and the row lost its ecchi cards from 20: 10 left). Excluded ids: one /Items?Genres=Ecchi&IncludeItemTypes=Series,Movie per user and genre list (248). Single-query seasonal rows fetch 2x Limit.
 - [x] Test headless as claude, fresh profile: Christmas Episodes 0 ecchi in 3 runs, 15-16 cards (live code: 15-16 cards with 3-4 ecchi; the 20 is cut by cardBuilder's ProviderIds dedupe in both). Genre rows: with every genre but Comedy excluded (Ecchi among them), only "Comedy Series" was drawn in 2 runs, the other genre slots empty.
 - [x] Commit, dry-run and run tools/deploy.py; check live (deployed 2026-12-15)
-- [ ] He checks it on his own browser
