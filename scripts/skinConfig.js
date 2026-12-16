@@ -384,7 +384,7 @@
                         // release's -latest.css copy, so the include's saved key
                         // (built from the filename) stays the same across bumps.
                         name: 'ElegantFin Patch for Modern UI',
-                        url: 'https://cdn.jsdelivr.net/gh/mihaif7/elegantfin-jf12@v26.10.13/Theme/ElegantFin-jf12-modern-latest.css',
+                        url: 'https://cdn.jsdelivr.net/gh/mihaif7/elegantfin-jf12@v26.11.23/Theme/ElegantFin-jf12-modern-latest.css',
                         enabled: true,
                         loadLast: true
                     }
