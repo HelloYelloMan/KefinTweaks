@@ -51,6 +51,7 @@
 
     const DEFAULT_SECTION_QUERY_LIMIT = window.KefinHomeScreenEditorConstants?.DEFAULT_SECTION_QUERY_LIMIT ?? 16;
     const LIMIT_ZERO_MODAL_ID = 'kefin-hsae-limit-zero';
+    const ADD_QUERY_MODAL_ID = 'kefin-hsae-add-query';
     const LIMIT_ZERO_MESSAGE = 'Setting the limit to 0 can result in queries requesting a lot of items from the server and may result in slow response times. This is fine to use if you know there are only a few hundred results at maximum. If you expect thousands of results, this is probably not a good idea unless you use a fairly long cache time.';
 
     /** Live editor state for collectData (which only receives a dialog element). */
@@ -113,6 +114,79 @@
                 modal.dialogFooter?.querySelector('#kefin-hsae-limit-zero-cancel')?.addEventListener('click', () => {
                     finish(false);
                     window.ModalSystem.close(modalId);
+                });
+            }
+        });
+    }
+
+    function queryCopyLabel(query, index) {
+        const name = query?.name != null ? String(query.name).trim() : '';
+        return name || `Query ${index + 1}`;
+    }
+
+    /**
+     * Choose whether the next query is a copy of an existing one or a blank query.
+     * Cancel, backdrop, and Escape add nothing.
+     * @param {{ queries?: Array, onAdd?: (choice: string) => void }} opts
+     */
+    function openAddQueryModal({ queries, onAdd } = {}) {
+        if (!window.ModalSystem?.create) return;
+
+        let settled = false;
+        const finish = (choice) => {
+            if (settled) return;
+            settled = true;
+            if (choice == null) return;
+            onAdd?.(choice);
+        };
+
+        if (window.ModalSystem.isOpen?.(ADD_QUERY_MODAL_ID)) {
+            window.ModalSystem.close(ADD_QUERY_MODAL_ID);
+        }
+
+        const list = Array.isArray(queries) ? queries : [];
+        const nextNumber = list.length + 1;
+        const choices = list.map((query, index) => ({
+            value: String(index),
+            label: `Copy from ${queryCopyLabel(query, index)}`
+        }));
+        choices.push({ value: 'new', label: 'New Query' });
+        const selected = list.length ? '0' : 'new';
+        const optionsHtml = choices.map((opt) => {
+            const selectedAttr = opt.value === selected ? ' selected' : '';
+            return `<option value="${escapeHtml(opt.value)}"${selectedAttr}>${escapeHtml(opt.label)}</option>`;
+        }).join('');
+        const content = `
+            <div class="hsae-field-wrap">
+                <label class="listItemBodyText" for="hsae-add-query-source" style="display: block; margin-bottom: 0.25em;">Query ${nextNumber}</label>
+                <select id="hsae-add-query-source" class="fld emby-select emby-select-withcolor">
+                    ${optionsHtml}
+                </select>
+            </div>
+        `;
+        const footer = `
+            <button type="button" class="emby-button raised" id="kefin-hsae-add-query-cancel">Cancel</button>
+            <button type="button" class="emby-button raised button-submit" id="kefin-hsae-add-query-confirm">Add</button>
+        `;
+
+        window.ModalSystem.create({
+            id: ADD_QUERY_MODAL_ID,
+            title: 'Add Query',
+            content,
+            footer,
+            closeOnBackdrop: true,
+            closeOnEscape: true,
+            showCloseButton: true,
+            onClose: () => finish(null),
+            onOpen: (modal) => {
+                modal.dialogFooter?.querySelector('#kefin-hsae-add-query-confirm')?.addEventListener('click', () => {
+                    const choice = modal.dialogContent?.querySelector('#hsae-add-query-source')?.value || 'new';
+                    finish(choice);
+                    window.ModalSystem.close(ADD_QUERY_MODAL_ID);
+                });
+                modal.dialogFooter?.querySelector('#kefin-hsae-add-query-cancel')?.addEventListener('click', () => {
+                    finish(null);
+                    window.ModalSystem.close(ADD_QUERY_MODAL_ID);
                 });
             }
         });
@@ -452,11 +526,26 @@
             .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2');
     }
 
+    const SORT_BY_NONE = 'None';
+
     function toSortBySelectOptions(sortOrders) {
-        return (sortOrders || []).map(value => ({
-            value,
-            label: humanizeSortOrderLabel(value)
-        }));
+        return [
+            { value: SORT_BY_NONE, label: 'None' },
+            ...(sortOrders || []).map(value => ({
+                value,
+                label: humanizeSortOrderLabel(value)
+            }))
+        ];
+    }
+
+    function sortBySelectValue(stored) {
+        const value = stored == null ? '' : String(stored).trim();
+        return value || SORT_BY_NONE;
+    }
+
+    function isSortByNone(value) {
+        const by = value == null ? '' : String(value).trim();
+        return !by || by === SORT_BY_NONE;
     }
 
     function getSectionSortOrderDirectionOptions(directions) {
@@ -484,15 +573,63 @@
         return allowed.includes(profile);
     }
 
+    const SECTION_SORT_DIRECTIONS = new Set(['Ascending', 'Descending']);
+
+    function isSectionSortDirection(value) {
+        return SECTION_SORT_DIRECTIONS.has(String(value || '').trim());
+    }
+
+    /**
+     * Legacy sortOrder stored the field (Random, CommunityRating, …) and
+     * sortOrderDirection stored Ascending/Descending. Current model is
+     * sortBy = field, sortOrder = direction only.
+     */
+    function normalizeSectionSortFields(section) {
+        if (!section || typeof section !== 'object') return section;
+        const order = section.sortOrder == null ? '' : String(section.sortOrder).trim();
+        const legacyDirection = section.sortOrderDirection == null ? '' : String(section.sortOrderDirection).trim();
+
+        if (order && !isSectionSortDirection(order)) {
+            if (!section.sortBy) section.sortBy = order;
+            delete section.sortOrder;
+        }
+        if (isSectionSortDirection(legacyDirection)) {
+            section.sortOrder = legacyDirection;
+        }
+        delete section.sortOrderDirection;
+        return section;
+    }
+
     function applySectionLevelSort(section, sortBy, sortOrder) {
         const by = sortBy == null ? '' : String(sortBy).trim();
         const order = sortOrder == null ? '' : String(sortOrder).trim();
+        delete section.sortOrderDirection;
 
-        if (!by || by === 'Default') delete section.sortBy;
-        else section.sortBy = by;
+        if (isSortByNone(by)) {
+            delete section.sortBy;
+            delete section.sortOrder;
+            return;
+        }
 
-        if (!order || order === 'Default') delete section.sortOrder;
-        else section.sortOrder = order;
+        section.sortBy = by;
+        if (isSectionSortDirection(order)) section.sortOrder = order;
+        else delete section.sortOrder;
+    }
+
+    function applyCollectedQuerySort(queryOptions, sortBy, sortOrder) {
+        if (!queryOptions) return;
+        const by = sortBy == null ? '' : String(sortBy).trim();
+        const order = sortOrder == null ? '' : String(sortOrder).trim();
+
+        if (isSortByNone(by)) {
+            delete queryOptions.SortBy;
+            delete queryOptions.SortOrder;
+            return;
+        }
+
+        queryOptions.SortBy = by;
+        if (isSectionSortDirection(order)) queryOptions.SortOrder = order;
+        else delete queryOptions.SortOrder;
     }
 
     function resolvePremiereAgeFields(section) {
@@ -513,19 +650,14 @@
             }
         }
 
-        const sortByEl = dialog.querySelector('#hsae-advanced-sortBy');
-        if (isProfileFieldActive(root, sortByEl)) {
-            const sortVal = sortByEl?.value;
-            delete section.sortBy;
-            if (sortVal && sortVal !== 'Default') section.sortOrder = sortVal;
-            else delete section.sortOrder;
-        }
+        normalizeSectionSortFields(section);
 
+        const sortByEl = dialog.querySelector('#hsae-advanced-sortBy');
         const sortDirEl = dialog.querySelector('#hsae-advanced-sortOrder');
-        if (isProfileFieldActive(root, sortDirEl)) {
-            const dirVal = sortDirEl?.value;
-            if (dirVal && dirVal !== 'Default') section.sortOrderDirection = dirVal;
-            else delete section.sortOrderDirection;
+        if (isProfileFieldActive(root, sortByEl)) {
+            applySectionLevelSort(section, sortByEl?.value, sortDirEl?.value);
+        } else {
+            delete section.sortOrderDirection;
         }
     }
 
@@ -545,10 +677,12 @@
 
         const sortByEl = dialog.querySelector('#hsae-advanced-sortBy');
         const sortOrderEl = dialog.querySelector('#hsae-advanced-sortOrder');
+        normalizeSectionSortFields(section);
         if (isProfileFieldActive(root, sortByEl) && !isDiscoverySection(section)) {
             if (section.useRandomQuery) {
                 delete section.sortBy;
                 delete section.sortOrder;
+                delete section.sortOrderDirection;
             } else {
                 applySectionLevelSort(section, sortByEl?.value, sortOrderEl?.value);
             }
@@ -1011,9 +1145,13 @@
         const renderMode = section.renderMode || (section.spotlight ? 'Spotlight' : 'Normal');
         const ttlMatch = matchTtlPreset(section.ttl);
         const groupSelection = resolveGroupSelection(section, context);
-        const isDiscovery = isDiscoverySection(section);
-        const sectionSortBy = section.sortBy || (isDiscovery ? section.sortOrder : '') || '';
-        const sectionSortOrder = isDiscovery ? (section.sortOrderDirection || '') : (section.sortOrder || '');
+        const normalizedSort = normalizeSectionSortFields({
+            sortBy: section.sortBy,
+            sortOrder: section.sortOrder,
+            sortOrderDirection: section.sortOrderDirection
+        });
+        const sectionSortBy = normalizedSort.sortBy || '';
+        const sectionSortOrder = isSectionSortDirection(normalizedSort.sortOrder) ? normalizedSort.sortOrder : '';
 
         return {
             section,
@@ -1083,7 +1221,13 @@
         if (nameEl) state.sectionName = nameEl.value;
         if (captionEl) state.caption = captionEl.value;
         const descriptionEl = root.querySelector('#section-description');
-        if (descriptionEl) state.description = descriptionEl.value;
+        if (descriptionEl) {
+            state.description = descriptionEl.value;
+            state.section = state.section || {};
+            const description = descriptionEl.value.trim();
+            if (description) state.section.description = description;
+            else delete state.section.description;
+        }
         if (groupEl) state.groupSelect = groupEl.value;
         if (groupNewEl) state.groupNew = groupNewEl.value;
         if (visibilityEl) state.sectionVisibility = visibilityEl.value;
@@ -1276,6 +1420,45 @@
             const fontSize = cardTitleFontSizeEl.value;
             if (fontSize && fontSize !== 'normal') state.section.cardTitleFontSize = fontSize;
             else delete state.section.cardTitleFontSize;
+        }
+
+        state.section = state.section || {};
+        if (randomQueryEl) {
+            state.section.useRandomQuery = state.useRandomQuery === true;
+        }
+        collectAdvancedOptionsFields(root, state.section, root);
+        state.sortBy = state.section.sortBy || '';
+        state.sortOrder = isSectionSortDirection(state.section.sortOrder) ? state.section.sortOrder : '';
+        state.itemLimit = state.section.itemLimit != null && state.section.itemLimit !== ''
+            ? String(state.section.itemLimit)
+            : '';
+
+        const liveQuery = state.queries?.[0];
+        const minAgeEl = root.querySelector('#hsae-query-minAge');
+        const maxAgeEl = root.querySelector('#hsae-query-maxAge');
+        if (liveQuery && isProfileFieldActive(root, minAgeEl)) {
+            const minAgeRaw = minAgeEl?.value?.trim();
+            const maxAgeRaw = maxAgeEl?.value?.trim();
+            if (minAgeRaw) {
+                const minAge = parseInt(minAgeRaw, 10);
+                if (!Number.isNaN(minAge)) liveQuery.minAge = minAge;
+                else delete liveQuery.minAge;
+            } else {
+                delete liveQuery.minAge;
+            }
+            if (maxAgeRaw) {
+                const maxAge = parseInt(maxAgeRaw, 10);
+                if (!Number.isNaN(maxAge)) liveQuery.maxAge = maxAge;
+                else delete liveQuery.maxAge;
+            } else {
+                delete liveQuery.maxAge;
+            }
+        } else if (liveQuery && state.section.queries?.[0] && state.section.queries[0] !== liveQuery) {
+            const storedAgeQuery = state.section.queries[0];
+            if (storedAgeQuery.minAge !== undefined) liveQuery.minAge = storedAgeQuery.minAge;
+            else delete liveQuery.minAge;
+            if (storedAgeQuery.maxAge !== undefined) liveQuery.maxAge = storedAgeQuery.maxAge;
+            else delete liveQuery.maxAge;
         }
     }
 
@@ -1560,7 +1743,7 @@
 
                     <div class="hsae-field-grid hsae-query-row-sort">
                         <div class="hsae-query-sort-by" data-hsae-profiles="full normal dateCutoffs">
-                            ${buildSelect(`query-${index}-SortBy`, toSortBySelectOptions(SORT_ORDERS), queryOptions.SortBy || '', 'Sort By')}
+                            ${buildSelect(`query-${index}-SortBy`, toSortBySelectOptions(SORT_ORDERS), sortBySelectValue(queryOptions.SortBy), 'Sort By')}
                         </div>
                         <div class="hsae-query-sort-order" data-hsae-profiles="full normal dateCutoffs">
                             ${buildSelect(`query-${index}-SortOrder`, SORT_ORDER_DIRECTIONS, queryOptions.SortOrder || '', 'Sort Order')}
@@ -2305,7 +2488,9 @@
         const presets = getCachePresets();
         const ttlPreset = state.ttlPreset || 'DEFAULT';
         const isCustomTtl = ttlPreset === 'CUSTOM';
-        const premiereAge = resolvePremiereAgeFields(section);
+        const premiereAge = resolvePremiereAgeFields(
+            state.queries?.length ? { queries: state.queries } : section
+        );
 
         return `
             <details class="hsae-group hsae-advanced-options">
@@ -2332,7 +2517,7 @@
 
                     <div class="hsae-advanced-section-sort hsae-field-grid hsae-field-grid-2 hsae-advanced-sort-row" data-hsae-profiles="full postProcessing normal dateCutoffs">
                         <div class="hsae-field-with-hint">
-                            ${buildSelect('hsae-advanced-sortBy', toSortBySelectOptions(SORT_ORDERS), state.sortBy || '', 'Sort By')}
+                            ${buildSelect('hsae-advanced-sortBy', toSortBySelectOptions(SORT_ORDERS), sortBySelectValue(state.sortBy), 'Sort By')}
                             <div class="listItemBodyText secondary hsae-field-hint">Items will be sorted in this order after they are returned from Jellyfin.</div>
                         </div>
                         <div class="hsae-field-with-hint">
@@ -2464,12 +2649,11 @@
                 }
             }
             if (isProfileFieldActive(root, sortByEl)) {
-                const sortBy = sortByEl?.value;
-                const sortOrder = editor.querySelector(`#query-${queryIndex}-SortOrder`)?.value;
-                if (sortBy) query.queryOptions.SortBy = sortBy;
-                else delete query.queryOptions.SortBy;
-                if (sortOrder) query.queryOptions.SortOrder = sortOrder;
-                else delete query.queryOptions.SortOrder;
+                applyCollectedQuerySort(
+                    query.queryOptions,
+                    sortByEl?.value,
+                    editor.querySelector(`#query-${queryIndex}-SortOrder`)?.value
+                );
             }
             if (hideWatched) query.queryOptions.IsUnplayed = true;
             else if (query.queryOptions) delete query.queryOptions.IsUnplayed;
@@ -2489,10 +2673,11 @@
             if (staticItems.length) {
                 query.queryOptions.Ids = staticItems.map(item => item.id);
             }
-            ['SortBy', 'SortOrder'].forEach(key => {
-                const value = editor.querySelector(`#query-${queryIndex}-${key}`)?.value;
-                if (value) query.queryOptions[key] = value;
-            });
+            applyCollectedQuerySort(
+                query.queryOptions,
+                editor.querySelector(`#query-${queryIndex}-SortBy`)?.value,
+                editor.querySelector(`#query-${queryIndex}-SortOrder`)?.value
+            );
             return query;
         }
 
@@ -2501,10 +2686,11 @@
                 || CACHE_SOURCE_OPTIONS[0]?.value;
             if (dataSource) query.dataSource = dataSource;
             query.queryOptions = {};
-            ['SortBy', 'SortOrder'].forEach(key => {
-                const value = editor.querySelector(`#query-${queryIndex}-${key}`)?.value;
-                if (value) query.queryOptions[key] = value;
-            });
+            applyCollectedQuerySort(
+                query.queryOptions,
+                editor.querySelector(`#query-${queryIndex}-SortBy`)?.value,
+                editor.querySelector(`#query-${queryIndex}-SortOrder`)?.value
+            );
             const limit = editor.querySelector(`#query-${queryIndex}-Limit`)?.value;
             if (limit !== '' && limit != null) {
                 const limitN = parseInt(limit, 10);
@@ -2548,9 +2734,6 @@
             if (parentItems.length && parentType) {
                 query.queryOptions.ParentId = parentItems[0].id;
                 query._parentItemType = parentType;
-                if (parentType === 'Library') {
-                    query.queryOptions.Recursive = false;
-                }
             }
         }
 
@@ -2575,7 +2758,12 @@
         delete query.queryOptions.PlaylistIds;
         delete query.queryOptions._parentItemType;
 
-        ['SortBy', 'SortOrder', 'Filters', 'SearchTerm'].forEach(key => {
+        applyCollectedQuerySort(
+            query.queryOptions,
+            editor.querySelector(`#query-${queryIndex}-SortBy`)?.value,
+            editor.querySelector(`#query-${queryIndex}-SortOrder`)?.value
+        );
+        ['Filters', 'SearchTerm'].forEach(key => {
             const value = editor.querySelector(`#query-${queryIndex}-${key}`)?.value;
             if (value) query.queryOptions[key] = value;
         });
@@ -3614,16 +3802,30 @@
         });
 
         const addQueryBtn = root.querySelector('.hsae-add-query-btn');
-        addQueryBtn?.addEventListener('click', async () => {
+        addQueryBtn?.addEventListener('click', () => {
             if (!state) return;
             collectStateFromForm(root, state);
             state.queries = state.queries || [];
-            state.queries.push(createDefaultQuery());
-            if (!state.queryExpandedStates) {
-                state.queryExpandedStates = state.queries.slice(0, -1).map(() => true);
-            }
-            state.queryExpandedStates.push(true);
-            refreshEditorBody(modalInstance, { skipCollect: true });
+            openAddQueryModal({
+                queries: state.queries,
+                onAdd: (choice) => {
+                    let query;
+                    const index = parseInt(choice, 10);
+                    const source = choice !== 'new' && Number.isInteger(index) ? state.queries[index] : null;
+                    if (source) {
+                        query = JSON.parse(JSON.stringify(source));
+                        delete query.name;
+                    } else {
+                        query = createDefaultQuery();
+                    }
+                    state.queries.push(query);
+                    if (!state.queryExpandedStates) {
+                        state.queryExpandedStates = state.queries.slice(0, -1).map(() => true);
+                    }
+                    state.queryExpandedStates.push(true);
+                    refreshEditorBody(modalInstance, { skipCollect: true });
+                }
+            });
         });
 
         if (state?.itemSource === 'jellyfin') {
@@ -3681,7 +3883,7 @@
         'name', 'caption', 'description', 'enabled', 'order', 'cardFormat', 'renderMode', 'ttl',
         'queries', 'items', 'externalListUrls', 'spotlightConfig', 'hideName', 'userConfigurable',
         'useRandomQuery', 'useMultiQueryPicker', 'multiQueryPickerLabel', 'useQueryNamesForSection',
-        'sortBy', 'sortOrder', 'sortOrderDirection', 'itemLimit', 'minimumItems', 'flattenSeries',
+        'sortBy', 'sortOrder', 'itemLimit', 'minimumItems', 'flattenSeries',
         'limitBeforeSort', 'sectionCssClass', 'borderStyle', 'borderColor', 'cardTitleColor',
         'itemsLayout', 'useGaplessCards', 'cardTitleVisibility', 'useParentCard', 'cardTitlePosition',
         'cardTitleCapitalization', 'cardTitleFontFamily', 'cardTitleFontSize', 'startDate', 'endDate',
@@ -3911,10 +4113,15 @@
         return null;
     }
 
+    function isRecentlyAddedDefaultSection(section) {
+        return String(section?.id || '').startsWith('recently-added-');
+    }
+
     function isKefinDefaultSection(section, context) {
         if (context?.isCustomSection === true) return false;
         const id = section?.id;
         if (!id) return false;
+        if (isRecentlyAddedDefaultSection(section)) return true;
         return getCanonicalDefaultSection(id) != null;
     }
 
@@ -3989,6 +4196,8 @@
     function diffSectionAgainstDefault(current, canonical) {
         const diffs = [];
         if (!current || !canonical) return diffs;
+        current = normalizeSectionSortFields({ ...current });
+        canonical = normalizeSectionSortFields({ ...canonical });
         for (const key of HSAE_SECTION_DIFF_KEYS) {
             const hasCurrent = Object.prototype.hasOwnProperty.call(current, key);
             const hasCanonical = Object.prototype.hasOwnProperty.call(canonical, key);
@@ -4651,12 +4860,20 @@
         showSectionImportPasteModal(apply);
     }
 
-    function handleHeaderRestoreDefaults(modalInstance) {
+    async function handleHeaderRestoreDefaults(modalInstance) {
         const state = modalInstance?._hsaeState;
         const dialog = modalInstance?.dialogContainer || modalInstance?.dialogContent;
         if (!state || !dialog) return;
         const sectionId = state.section?.id;
-        const canonical = getCanonicalDefaultSection(sectionId);
+        let canonical = getCanonicalDefaultSection(sectionId);
+        if (!canonical && isRecentlyAddedDefaultSection(state.section)) {
+            try {
+                canonical = await window.KefinHomeScreen?.buildRecentlyAddedDefaultSection?.(sectionId);
+            } catch (error) {
+                console.warn('[KefinTweaks] Failed to build Recently Added default:', error);
+                canonical = null;
+            }
+        }
         if (!canonical) {
             showHsaeToast('No default found for this section');
             syncHeaderActions(modalInstance);
@@ -4747,7 +4964,7 @@
         if (exportBtn) exportBtn.hidden = isDefault;
         if (restoreBtn) {
             restoreBtn.hidden = !isDefault;
-            if (isDefault && !getCanonicalDefaultSection(section.id)) {
+            if (isDefault && !getCanonicalDefaultSection(section.id) && !isRecentlyAddedDefaultSection(section)) {
                 restoreBtn.hidden = true;
             }
         }

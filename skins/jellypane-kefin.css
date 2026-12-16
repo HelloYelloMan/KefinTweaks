@@ -16,3 +16,7 @@
 #itemDetailPage .overview:not(.detail-clamp-text) {
   margin-top: 0;
 }
+
+.series-episodes-section {
+	margin-right: calc(-1 * max(env(safe-area-inset-right),1.3%)) !important;
+}

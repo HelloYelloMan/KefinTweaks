@@ -426,8 +426,7 @@
             script: 'hamburgerMenu.js',
             css: null,
             dependencies: ['utils'],
-            versions: [12],
-            description: 'Desktop hamburger button that opens a v12-style left navigation drawer'
+            description: 'Desktop hamburger button that opens a left navigation drawer on the modern UI'
         },
         {
             name: 'games',
@@ -474,10 +473,17 @@
             description: 'Shows trickplay thumbnail preview when hovering in the bottom 20px of a video card for 2+ seconds'
         },
         {
+            name: 'infiniteScroll-configuration',
+            script: '../configuration/infiniteScroll-configuration.js',
+            css: null,
+            dependencies: ['modal', 'toaster', 'utils'],
+            description: 'Infinite scroll configuration for KefinTweaks'
+        },
+        {
             name: 'infiniteScroll',
             script: 'infiniteScroll.js',
             css: null,
-            dependencies: ['cardBuilder'],
+            dependencies: ['cardBuilder', 'infiniteScroll-configuration'],
             description: 'Adds infinite scroll functionality to media library pages'
         },
         {
@@ -596,7 +602,8 @@
         'seriesInfo-configuration',
         'versionPreferences-configuration', 'skinManager-configuration',
         'customMenuLinks-configuration', 'thumbnailScrubber-configuration',
-        'watchTogether-configuration', 'watchlist-configuration', 'userManager-configuration', 'apiHelper',
+        'watchTogether-configuration', 'watchlist-configuration', 'userManager-configuration',
+        'infiniteScroll-configuration', 'apiHelper',
         'sectionHelper', 'seriesSpecials-configuration'
     ];
 
@@ -1014,24 +1021,47 @@
         return window.KefinTweaks;
     }
 
-    /* Is this file already on the page, under any token?
-     *
-     * Matched on the resolved address without its query. The baked
-     * KefinTweaks-injector and this live plan normally name a file identically,
-     * but not while the stored entry predates the token (it is rebuilt on the
-     * next admin page load): an exact-attribute match then misses, and every
-     * script would run twice. */
-    function bareUrl(url) {
-        try { return new URL(url, document.baseURI).href.split('?')[0]; } catch (e) { return String(url).split('?')[0]; }
+    function stripUrlQuery(value) {
+        return String(value || '').split('#')[0].split('?')[0];
     }
 
-    function assetOnPage(kind, url) {
-        const want = bareUrl(url);
-        const nodes = kind === 'css'
-            ? document.querySelectorAll('link[rel="stylesheet"][href]')
-            : document.querySelectorAll('script[src]');
-        for (const n of nodes) {
-            if (bareUrl(kind === 'css' ? n.href : n.src) === want) return true;
+    /**
+     * Identity for a Kefin asset across roots. scripts/foo.js and
+     * configuration/foo.js match whether the tag came from experimental or dev.
+     * Bare names live under scripts/. Absolute third-party URLs are not rewritten.
+     */
+    function kefinAssetPathKey(value) {
+        const raw = stripUrlQuery(value).replace(/\\/g, '/');
+        if (!raw || /^https?:\/\//i.test(raw)) {
+            if (!raw) return '';
+            let path = raw;
+            try { path = new URL(raw).pathname; } catch (e) { return ''; }
+            return kefinAssetPathKey(path);
+        }
+        const configAt = raw.lastIndexOf('/configuration/');
+        const scriptsAt = raw.lastIndexOf('/scripts/');
+        if (configAt >= 0 && configAt >= scriptsAt) return raw.slice(configAt + 1);
+        if (scriptsAt >= 0) return raw.slice(scriptsAt + 1);
+        const configRel = raw.lastIndexOf('configuration/');
+        if (configRel >= 0) return raw.slice(configRel);
+        const base = raw.split('/').filter(Boolean).pop();
+        if (!base || base.indexOf('.') < 0) return '';
+        return 'scripts/' + base;
+    }
+
+    function assetAlreadyOnPage(asset) {
+        if (!asset || !asset.url) return false;
+        const attr = asset.kind === 'css' ? 'href' : 'src';
+        const selector = asset.kind === 'css' ? 'link[href]' : 'script[src]';
+        const exact = stripUrlQuery(asset.url);
+        const hasRelativePath = asset.path && !/^https?:\/\//i.test(asset.path);
+        const wantedKey = hasRelativePath ? kefinAssetPathKey(asset.path) : '';
+        const nodes = document.querySelectorAll(selector);
+        for (let i = 0; i < nodes.length; i++) {
+            const current = nodes[i].getAttribute(attr);
+            if (!current) continue;
+            if (current === asset.url || stripUrlQuery(current) === exact) return true;
+            if (wantedKey && kefinAssetPathKey(current) === wantedKey) return true;
         }
         return false;
     }
@@ -1039,15 +1069,14 @@
     function applyAssetsToDocument(assets) {
         (assets || []).forEach((a) => {
             if (!a || !a.url) return;
+            if (assetAlreadyOnPage(a)) return;
             if (a.kind === 'css') {
-                if (assetOnPage('css', a.url)) return;
                 const l = document.createElement('link');
                 l.rel = 'stylesheet';
                 l.type = 'text/css';
                 l.href = a.url;
                 document.head.appendChild(l);
             } else {
-                if (assetOnPage('js', a.url)) return;
                 const s = document.createElement('script');
                 s.src = a.url;
                 s.async = false;
@@ -1091,14 +1120,10 @@
 
     /**
      * Whether baked KefinTweaks-injector should inject assets for this root.
-     * Allow Experimental and self-host/custom; no-op for official jsDelivr Latest/Dev/version/SHA.
+     * Any configured root (Latest, Dev, Experimental, SHA, self-host) is allowed.
      */
     function allowsKefinInjectorPreload(root) {
-        const r = String(root || '').trim();
-        if (!r) return false;
-        if (isExperimentalKefinRoot(r)) return true;
-        if (!isOfficialJsDelivrKefinRoot(r)) return true;
-        return false;
+        return !!String(root || '').trim();
     }
 
     function buildInjectorScript(loadPlan) {
@@ -1126,7 +1151,6 @@
             '// kefinTweaksInjectorStamp=' + stamp,
             '(function () {',
             '  if (window.KefinTweaksScriptsPreloaded) return;',
-            '  window.KefinTweaksInjectorAttached = true;',
             '  var cfg = window.KefinTweaksConfig || {};',
             '  if (cfg.enabled !== true) return;',
             // Same console gate as injector.js and kefinTweaks-plugin.js. This
@@ -1138,10 +1162,7 @@
             '    }',
             '  } catch (e) {}',
             '  var symbolicRoot = cfg.kefinTweaksRoot || \'\';',
-            '  var isExperimental = /@experimental(\\/|$)/i.test(String(symbolicRoot));',
-            '  var isOfficialCdn = /cdn\\.jsdelivr\\.net\\/gh\\/ranaldsgift\\/KefinTweaks@/i.test(String(symbolicRoot));',
             '  if (!String(symbolicRoot).trim()) return;',
-            '  if (!isExperimental && isOfficialCdn) return;',
             '  var resolvedRoot = String(cfg.kefinTweaksRootResolved || cfg.kefinTweaksRoot || \'\').trim();',
             '  if (!resolvedRoot) return;',
             '  if (resolvedRoot.charAt(resolvedRoot.length - 1) !== \'/\') resolvedRoot += \'/\';',
@@ -1154,6 +1175,8 @@
             '  function withAssetSuffix(url) { return (url && assetSuffix && url.indexOf(\'?\') === -1) ? url + assetSuffix : url; }',
             '  window.KefinTweaksAssetUrl = withAssetSuffix;',
             getJoinAssetUrlRuntimeSource(),
+            // Only claim attached/preloaded after gates pass — otherwise live inject would skip forever
+            '  window.KefinTweaksInjectorAttached = true;',
             '  window.KefinTweaksScriptsPreloaded = true;',
             '  window.KefinTweaksInjectorStamp = ' + stampJson + ';',
             '  var SCRIPT_DEFINITIONS_BAKED = ' + defsJson + ';',

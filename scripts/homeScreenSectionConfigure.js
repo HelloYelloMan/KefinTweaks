@@ -632,8 +632,11 @@
         );
         homeScreen = api.upsertSectionPref(homeScreen, prefStr);
         pendingHomeScreen = homeScreen;
-        await saveHomeScreenPreferNativeSync(api, homeScreen);
+        const saved = await saveHomeScreenPreferNativeSync(api, homeScreen);
         pendingHomeScreen = null;
+        if (saved) {
+            window.homeScreen3?.notifyUserHomePreferencesChanged?.('inlineSectionConfigure');
+        }
 
         applyPresentationToElement(entry);
         rerenderSection(entry);
@@ -659,8 +662,11 @@
                     homeScreen = api.upsertSectionPref(homeScreen, prefStr);
                 });
                 pendingHomeScreen = homeScreen;
-                await saveHomeScreenPreferNativeSync(api, homeScreen);
+                const saved = await saveHomeScreenPreferNativeSync(api, homeScreen);
                 pendingHomeScreen = null;
+                if (saved) {
+                    window.homeScreen3?.notifyUserHomePreferencesChanged?.('inlineSectionConfigure');
+                }
             } catch (e) {
                 WARN('Failed to save section preferences:', e);
             }
@@ -2932,19 +2938,6 @@
 
     function getConfigureSectionControl(sectionConfig, sectionElement, cachedItems) {
         if (!isEnabled() || sectionConfig.userConfigurable === false) return null;
-
-        const api = getConfigApi();
-        const serverDefaults = sectionConfig._userPrefDefaults
-            || api.getServerSectionDefaults(sectionConfig);
-
-        registerRuntime({
-            sectionId: sectionConfig.id,
-            element: sectionElement,
-            serverConfig: { ...sectionConfig },
-            effectiveConfig: { ...sectionConfig },
-            cachedItems: cachedItems || null,
-            serverDefaults
-        });
 
         return {
             id: 'configure',

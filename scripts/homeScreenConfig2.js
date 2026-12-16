@@ -31,7 +31,7 @@
 					enabled: false,
 					order: 5,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.LONG_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -53,7 +53,7 @@
 					enabled: false,
 					order: 6,
 					cardFormat: "Button",
-					ttl: CACHE_CONFIG.LONG_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -308,7 +308,7 @@
 					enabled: false,
 					order: 17,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -330,7 +330,7 @@
 					enabled: false,
 					order: 17,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -387,7 +387,7 @@
 					enabled: false,
 					order: 15,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.VERY_SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -395,7 +395,7 @@
 							queryOptions: {
 								IsAiring: true,
 								Fields: "ChannelInfo,PrimaryImageAspectRatio",
-								Limit: 1,
+								Limit: 20,
 								ImageTypeLimit: 1,
 								EnableTotalRecordCount: "false",
 							},
@@ -430,7 +430,7 @@
 					order: 19,
 					cardFormat: "Square",
 					hideCardFooter: true,
-					ttl: CACHE_CONFIG.LONG_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -449,7 +449,7 @@
 					enabled: false,
 					order: 20,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.VERY_SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -474,7 +474,7 @@
 					enabled: false,
 					order: 20,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.VERY_SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -495,7 +495,7 @@
 					enabled: false,
 					order: 20,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.VERY_SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -516,7 +516,7 @@
 					enabled: false,
 					order: 20,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.VERY_SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -537,7 +537,7 @@
 					enabled: false,
 					order: 20,
 					cardFormat: "Thumb",
-					ttl: CACHE_CONFIG.VERY_SHORT_TTL,
+					ttl: CACHE_CONFIG.FORCE_REFRESH_TTL,
 					userConfigurable: true,
 					queries: [
 						{
@@ -1814,7 +1814,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -1843,8 +1843,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "CommunityRating",
-					sortOrderDirection: "Descending",
+					sortBy: "Random",
 					renderMode: "Spotlight",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -1852,9 +1851,8 @@
 							queryOptions: {
 								Recursive: true,
 								IncludeItemTypes: ["Movie"],
-								SortBy: "CommunityRating",
-								SortOrder: "Descending",
-								Limit: 20,
+								MinCommunityRating: 7.5,
+								Limit: 100,
 								Fields: DISCOVERY_CONTENT_FIELDS,
 							},
 						},
@@ -1883,7 +1881,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -1914,7 +1912,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -1945,7 +1943,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -1991,7 +1989,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2030,7 +2028,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2069,7 +2067,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2112,7 +2110,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
 						{
@@ -2146,7 +2144,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2180,7 +2178,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2214,7 +2212,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2253,7 +2251,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2287,8 +2285,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "CommunityRating",
-					sortOrderDirection: "Descending",
+					sortBy: "Random",
 					renderMode: "Spotlight",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2296,9 +2293,8 @@
 							queryOptions: {
 								Recursive: true,
 								IncludeItemTypes: ["Series"],
-								SortBy: "CommunityRating",
-								SortOrder: "Descending",
-								Limit: 20,
+								MinCommunityRating: 7.5,
+								Limit: 100,
 								Fields: DISCOVERY_CONTENT_FIELDS,
 							},
 						},
@@ -2332,7 +2328,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
 						{
@@ -2367,7 +2363,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2396,8 +2392,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "CommunityRating",
-					sortOrderDirection: "Descending",
+					sortBy: "Random",
 					renderMode: "Spotlight",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2405,9 +2400,8 @@
 							queryOptions: {
 								Recursive: true,
 								IncludeItemTypes: ["Series"],
-								SortBy: "CommunityRating",
-								SortOrder: "Descending",
-								Limit: 20,
+								MinCommunityRating: 7.5,
+								Limit: 100,
 								Fields: DISCOVERY_CONTENT_FIELDS,
 							},
 						},
@@ -2441,7 +2435,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
 						{
@@ -2474,7 +2468,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2508,7 +2502,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2542,7 +2536,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2569,7 +2563,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2605,7 +2599,7 @@
 					enabled: false,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Thumb",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2637,7 +2631,7 @@
 					enabled: false,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Thumb",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2669,7 +2663,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2714,7 +2708,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Poster",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2753,7 +2747,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Thumb",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2793,7 +2787,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Thumb",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [
@@ -2840,7 +2834,7 @@
 					enabled: true,
 					userConfigurable: true,
 					itemLimit: 20,
-					sortOrder: "Random",
+					sortBy: "Random",
 					cardFormat: "Thumb",
 					ttl: CACHE_CONFIG.DISCOVERY_TTL,
 					queries: [

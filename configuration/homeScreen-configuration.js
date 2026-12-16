@@ -167,7 +167,7 @@
         'itemsLayout', 'useGaplessCards', 'sectionCssClass', 'hideName'
     ];
     const RESTORE_ADVANCED_KEYS = [
-        'ttl', 'sortBy', 'sortOrder', 'sortOrderDirection',
+        'ttl', 'sortBy', 'sortOrder',
         'minimumItems', 'itemLimit', 'flattenSeries', 'limitBeforeSort', 'hideWatched'
     ];
     const TTL_UNIT_OPTIONS = [
@@ -570,6 +570,17 @@
         if (presentation.borderColor) section.borderColor = presentation.borderColor;
         else section.borderColor = '';
 
+        if (presentation.renderMode) {
+            section.renderMode = presentation.renderMode;
+            section.spotlight = presentation.renderMode === 'Spotlight' ? true : '';
+        }
+
+        if (presentation.itemsLayout === 'grid') section.itemsLayout = 'grid';
+        else if (presentation.itemsLayout === 'row') section.itemsLayout = '';
+
+        if (presentation.useGaplessCards === true) section.useGaplessCards = true;
+        else if (presentation.useGaplessCards === false) section.useGaplessCards = false;
+
         const isSpotlight = section.renderMode === 'Spotlight' || section.spotlight === true;
         if (isSpotlight) {
             section.spotlightConfig = section.spotlightConfig || {};
@@ -816,6 +827,78 @@
         };
     }
 
+    const RECENTLY_ADDED_POSTER_TYPES = ['movies', 'tvshows'];
+
+    /**
+     * Canonical Recently Added section for one library. Same object created during library sync.
+     * @param {Object} library
+     * @param {boolean} isJellyfin12
+     * @returns {Object}
+     */
+    function buildRecentlyAddedSection(library, isJellyfin12) {
+        let viewMoreUrl = null;
+        if (library.CollectionType === 'movies') {
+            viewMoreUrl = `#/movies.html?topParentId=${library.Id}&collectionType=movies&tab=1`;
+        } else if (library.CollectionType === 'tvshows') {
+            viewMoreUrl = `#/tv.html?topParentId=${library.Id}&collectionType=tvshows&tab=1`;
+        } else if (library.CollectionType === 'music') {
+            viewMoreUrl = `#/music.html?topParentId=${library.Id}&collectionType=music&tab=1`;
+        } else if (isJellyfin12) {
+            if (library.CollectionType === 'homevideos') {
+                viewMoreUrl = `#/homevideos?topParentId=${library.Id}&collectionType=homevideos&tab=1`;
+            } else if (library.CollectionType === 'books') {
+                viewMoreUrl = `#/books?topParentId=${library.Id}&collectionType=books&tab=1`;
+            } else if (library.CollectionType === 'musicvideos') {
+                viewMoreUrl = `#/musicvideos?topParentId=${library.Id}&collectionType=musicvideos&tab=1`;
+            } else {
+                viewMoreUrl = `#/mixed?topParentId=${library.Id}&collectionType=mixed&tab=1`;
+            }
+        } else {
+            viewMoreUrl = `#/list.html?parentId=${library.Id}&collectionType=${library.CollectionType}&tab=1`;
+        }
+
+        return {
+            id: `recently-added-${library.Id}`,
+            name: `Recently Added ${library.Name}`,
+            viewMoreUrl: viewMoreUrl,
+            jellyfinId: 'latestmedia',
+            userConfigurable: true,
+            ttl: 0,
+            enabled: false,
+            order: 61,
+            cardFormat: RECENTLY_ADDED_POSTER_TYPES.includes(library.CollectionType) ? 'Poster' : 'Thumb',
+            type: 'home',
+            queries: [{
+                path: '/Items/Latest',
+                queryOptions: {
+                    ParentId: library.Id,
+                    Fields: 'PrimaryImageAspectRatio,Path',
+                    Limit: 16,
+                    ImageTypeLimit: 1,
+                    EnableImageTypes: 'Primary,Backdrop,Thumb',
+                }
+            }]
+        };
+    }
+
+    /**
+     * Resolve a saved recently-added-* id back to the library template.
+     * @param {string} sectionId
+     * @returns {Promise<Object|null>}
+     */
+    async function buildRecentlyAddedDefaultSection(sectionId) {
+        const prefix = 'recently-added-';
+        if (!sectionId || !String(sectionId).startsWith(prefix)) return null;
+        if (!window.dataHelper?.getLibraries) return null;
+        const libId = String(sectionId).slice(prefix.length);
+        if (!libId) return null;
+        const libraries = await window.dataHelper.getLibraries();
+        const library = (libraries || []).find(l => l?.Id === libId);
+        if (!library) return null;
+        const isJellyfin12 = await window.KefinTweaks?.getJellyfinMajorVersion?.();
+        return buildRecentlyAddedSection(library, isJellyfin12);
+    }
+
     /**
      * Verify and sync library-based section groups (Recently Added, Popular Genres, etc.) with actual Jellyfin libraries
      * @param {Object} config - Current configuration object
@@ -845,43 +928,14 @@
             let updatedGroups = groups.map(g => ({ ...g, sections: Array.isArray(g.sections) ? [...g.sections] : [] }));
             let hasChanges = false;
 
+            const isJellyfin12 = await window.KefinTweaks.getJellyfinMajorVersion();
+
             if (filteredLibraries.length > 0) {
                 const libraryTemplates = [
                     {
                         idPrefix: 'recently-added-',
                         groupId: 'home-recently-added',
-                        groupName: 'Recently Added',
-                        sectionTemplate: {
-                            enabled: false,
-                            order: 61,
-                            cardFormat: 'Poster',
-                            buildSection: function (library) {
-                                let viewMoreUrl = null;
-                                if (library.CollectionType === 'movies') {
-                                    viewMoreUrl = `#/movies.html?topParentId=${library.Id}&collectionType=movies&tab=1`;
-                                } else if (library.CollectionType === 'tvshows') {
-                                    viewMoreUrl = `#/tv.html?topParentId=${library.Id}&collectionType=tvshows&tab=1`;
-                                }
-                                return {
-                                    id: `recently-added-${library.Id}`,
-                                    name: `Recently Added ${library.Name}`,
-                                    viewMoreUrl: viewMoreUrl,
-                                    jellyfinId: 'latestmedia',
-                                    userConfigurable: true,
-                                    ttl: 0,
-                                    queries: [{
-                                        path: '/Items/Latest',
-                                        queryOptions: {
-                                            ParentId: library.Id,
-                                            Fields: 'PrimaryImageAspectRatio,Path',
-                                            Limit: 16,
-                                            ImageTypeLimit: 1,
-                                            EnableImageTypes: 'Primary,Backdrop,Thumb',
-                                        }
-                                    }]
-                                };
-                            }
-                        }
+                        groupName: 'Recently Added'
                     },
                     {
                         idPrefix: 'popular-genres-',
@@ -954,6 +1008,10 @@
                     group.sections = groupSections.filter(s => !sectionsToRemoveIds.has(s.id));
 
                     librariesToAdd.forEach(library => {
+                        if (template.idPrefix === 'recently-added-') {
+                            group.sections.push(buildRecentlyAddedSection(library, isJellyfin12));
+                            return;
+                        }
                         const base = template.sectionTemplate.buildSection(library);
                         const newSection = {
                             ...template.sectionTemplate,
@@ -965,6 +1023,30 @@
                         delete newSection.buildSection;
                         group.sections.push(newSection);
                     });
+
+                    if (template.idPrefix === 'recently-added-') {
+                        const librariesById = new Map(filteredLibraries.map(l => [l.Id, l]));
+                        for (const section of group.sections) {
+                            if (!section?.id?.startsWith('recently-added-')) continue;
+                            const libId = section.id.slice('recently-added-'.length);
+                            const library = librariesById.get(libId);
+                            if (!library) continue;
+
+                            const expectedUrl = buildRecentlyAddedSection(library, isJellyfin12)?.viewMoreUrl;
+                            const query = section.queries?.[0];
+                            if (query) {
+                                if (!query.queryOptions) query.queryOptions = {};
+                                if (query.queryOptions.ParentId !== library.Id) {
+                                    query.queryOptions.ParentId = library.Id;
+                                    hasChanges = true;
+                                }
+                            }
+                            if (expectedUrl && section.viewMoreUrl !== expectedUrl) {
+                                section.viewMoreUrl = expectedUrl;
+                                hasChanges = true;
+                            }
+                        }
+                    }
                 }
 
                 // Remove stale library sections from any HOME group (e.g. misplaced sections)
@@ -1380,6 +1462,86 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
         return changed;
     }
 
+    // TEMPORARY: one-time liveTv-on-now Limit:1 → 20 migration. Remove in a future release
+    // once existing installs have had time to pick up the patch (see liveTvOnNowLimitPatched).
+    // TODO(remove): patchLiveTvOnNowLimitOnce + call site + liveTvLimitPatch log field
+    function patchLiveTvOnNowLimitOnce(config) {
+        if (!window.KefinTweaksConfig) window.KefinTweaksConfig = {};
+        if (window.KefinTweaksConfig.liveTvOnNowLimitPatched === true) return false;
+
+        for (const group of config.HOME_SECTION_GROUPS || []) {
+            for (const section of group.sections || []) {
+                if (section?.id !== 'liveTv-on-now') continue;
+                const opts = section.queries?.[0]?.queryOptions;
+                if (!opts) continue;
+                // Only bump the bad baked-in default; leave admin-chosen limits alone
+                if (opts.Limit === 1 || opts.Limit === '1') {
+                    opts.Limit = 20;
+                }
+            }
+        }
+
+        window.KefinTweaksConfig.liveTvOnNowLimitPatched = true;
+        return true; // flag always newly stamped → needs save
+    }
+
+    // TEMPORARY: one-time overwrite of saved Kefin discovery sort fields from the new
+    // sortBy + sortOrder defaults. Remove in a future release once existing installs
+    // have picked up the patch (see discoverySortOrdersPatched).
+    // TODO(remove): patchDiscoverySortOrdersOnce + call site + discoverySortPatch log field
+    function patchDiscoverySortOrdersOnce(config) {
+        if (!window.KefinTweaksConfig) window.KefinTweaksConfig = {};
+        if (window.KefinTweaksConfig.discoverySortOrdersPatched === true) return false;
+        if (!Array.isArray(window.KefinHomeConfig2?.DISCOVERY_SECTION_GROUPS)) return false;
+
+        const canonicalMap = buildCanonicalSectionMapForGroups('DISCOVERY_SECTION_GROUPS');
+        const isDirection = (value) => value === 'Ascending' || value === 'Descending';
+        const topRatedQueryResetIds = new Set(['spotlightGenre', 'spotlightGenreSeries', 'spotlightNetwork']);
+
+        const applySortPair = (target, canonical, fieldKey, directionKey) => {
+            if (!target || !canonical) return;
+            if (canonical[fieldKey]) target[fieldKey] = canonical[fieldKey];
+            else delete target[fieldKey];
+
+            if (isDirection(canonical[directionKey])) target[directionKey] = canonical[directionKey];
+            else delete target[directionKey];
+        };
+
+        for (const group of config.DISCOVERY_SECTION_GROUPS || []) {
+            for (const section of group.sections || []) {
+                if (!section?.id) continue;
+                const canonical = canonicalMap.get(section.id);
+                if (!canonical) continue;
+
+                applySortPair(section, canonical, 'sortBy', 'sortOrder');
+                delete section.sortOrderDirection;
+
+                const savedQueries = section.queries || [];
+                const canonicalQueries = canonical.queries || [];
+                const count = Math.min(savedQueries.length, canonicalQueries.length);
+                const replaceQueryOptions = topRatedQueryResetIds.has(section.id);
+                for (let i = 0; i < count; i++) {
+                    const savedQuery = savedQueries[i];
+                    const canonicalQuery = canonicalQueries[i];
+                    if (!savedQuery || !canonicalQuery) continue;
+                    if (replaceQueryOptions) {
+                        savedQuery.queryOptions = JSON.parse(JSON.stringify(canonicalQuery.queryOptions || {}));
+                        continue;
+                    }
+                    const canonicalOpts = canonicalQuery.queryOptions || {};
+                    if (!savedQuery.queryOptions) {
+                        if (!canonicalOpts.SortBy && !isDirection(canonicalOpts.SortOrder)) continue;
+                        savedQuery.queryOptions = {};
+                    }
+                    applySortPair(savedQuery.queryOptions, canonicalOpts, 'SortBy', 'SortOrder');
+                }
+            }
+        }
+
+        window.KefinTweaksConfig.discoverySortOrdersPatched = true;
+        return true; // flag always newly stamped → needs save
+    }
+
     async function ensureKefinTweaksDefaultSections() {
         try {
             if (!window.ApiClient || !window.ApiClient._loggedIn) {
@@ -1411,15 +1573,21 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
 
             const defaultSyncChanges = syncKefinTweaksDefaultSections(config);
             const seasonalThemeChanges = syncSeasonalThemesFromDefaults(config);
+            // TEMPORARY / TODO(remove): one-time liveTv-on-now Limit patch
+            const liveTvLimitPatch = patchLiveTvOnNowLimitOnce(config);
+            // TEMPORARY / TODO(remove): one-time discovery sortBy/sortOrder overwrite
+            const discoverySortPatch = patchDiscoverySortOrdersOnce(config);
 
-            if (libraryChanges || addedDefaults || prunedOrphans || defaultSyncChanges || seasonalThemeChanges) {
+            if (libraryChanges || addedDefaults || prunedOrphans || defaultSyncChanges || seasonalThemeChanges || liveTvLimitPatch || discoverySortPatch) {
                 await saveConfig(config);
                 LOG('KefinTweaks default home sections synced on startup', {
                     libraryChanges,
                     addedDefaults,
                     prunedOrphans,
                     defaultSyncChanges,
-                    seasonalThemeChanges
+                    seasonalThemeChanges,
+                    liveTvLimitPatch,
+                    discoverySortPatch
                 });
             }
         } catch (error) {
@@ -1879,6 +2047,11 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
                 ...(savedQuery.queryOptions || {}),
                 ...currentQuery.queryOptions
             };
+            ['SortBy', 'SortOrder'].forEach((key) => {
+                if (!Object.prototype.hasOwnProperty.call(currentQuery.queryOptions, key)) {
+                    delete merged.queryOptions[key];
+                }
+            });
         } else if (savedQuery.queryOptions) {
             merged.queryOptions = JSON.parse(JSON.stringify(savedQuery.queryOptions));
         }
@@ -1950,6 +2123,12 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
             } else {
                 // For other properties, current config takes precedence
                 merged[key] = currentSection[key];
+            }
+        });
+
+        ['sortBy', 'sortOrder'].forEach((key) => {
+            if (!Object.prototype.hasOwnProperty.call(currentSection, key)) {
+                delete merged[key];
             }
         });
         
@@ -6000,53 +6179,29 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
             throw new Error('Section has no queries to preview');
         }
 
-        // Match home-screen selection: picker / random load one query; otherwise merge all
-        const resolveQueries = window.cardBuilder.resolveQueriesToLoad;
-        const queriesToLoad = typeof resolveQueries === 'function'
-            ? resolveQueries(previewSection, { initialize: true })
-            : queries;
+        if (typeof window.cardBuilder.refreshSectionQueries !== 'function') {
+            throw new Error('Required dependencies not available for preview');
+        }
 
         const useSpotlightFields = options.useSpotlightFields === true
             || previewSection.renderMode === 'Spotlight';
+        const previewCopy = {
+            ...previewSection,
+            queries: queries.map(withPreviewQueryOptions),
+            renderMode: useSpotlightFields ? 'Spotlight' : previewSection.renderMode
+        };
 
-        let allItems = [];
-        for (const query of queriesToLoad) {
-            const previewQuery = withPreviewQueryOptions(query);
-            let queryUrl = null;
-
-            if (previewQuery.dataSource) {
-                queryUrl = null;
-            } else {
-                queryUrl = window.apiHelper.buildQueryFromSection(previewQuery, userId, serverUrl, useSpotlightFields, { sectionType: previewSection.type });
-            }
-
-            try {
-                let items = [];
-                if (previewQuery.dataSource) {
-                    const response = await window.apiHelper.fetchFromDataSource(previewQuery.dataSource, previewQuery.queryOptions, false);
-                    items = response.Items || response || [];
-                } else if (queryUrl && typeof queryUrl === 'string') {
-                    const result = await apiHelper.getQuery(queryUrl, { useCache: false });
-                    items = result.Items || result || [];
-                }
-                allItems = allItems.concat(items);
-            } catch (error) {
-                console.error('[Preview] Error fetching query:', error);
-                throw new Error(`Error fetching query: ${error.message}`);
-            }
+        let items;
+        try {
+            items = await window.cardBuilder.refreshSectionQueries(previewCopy);
+        } catch (error) {
+            console.error('[Preview] Error fetching query:', error);
+            throw new Error(`Error fetching query: ${error.message}`);
         }
 
-        if (allItems.length === 0) {
-            return { items: [], limit: 0, section: previewSection };
-        }
+        if (!Array.isArray(items)) items = [];
 
-        const limit = previewSection.itemLimit
-            || withPreviewQueryOptions(queriesToLoad[0]).queryOptions.Limit
-            || PREVIEW_DEFAULT_LIMIT;
-        allItems = window.cardBuilder.postProcessItems(previewSection, allItems);
-        const limitedItems = allItems.slice(0, parseInt(limit, 10));
-
-        return { items: limitedItems, limit: parseInt(limit, 10), section: previewSection };
+        return { items, limit: items.length, section: previewSection };
     }
 
     const EDITOR_PREVIEW_SECTION_ID = 'hsae-editor-preview';
@@ -6274,6 +6429,7 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
     window.KefinHomeScreen.findSectionInAllGroups = findSectionInAllGroups;
     window.KefinHomeScreen.ensureKefinTweaksDefaultSections = ensureKefinTweaksDefaultSections;
     window.KefinHomeScreen.collectCustomDiscoverySections = collectCustomDiscoverySections;
+    window.KefinHomeScreen.buildRecentlyAddedDefaultSection = buildRecentlyAddedDefaultSection;
 
 
     LOG('Home Screen Configuration UI loaded');

@@ -11,7 +11,12 @@
     // ============================================================================
 
     const getKefinTweaksRoot = () => {
-        return window.KefinTweaksConfig?.kefinTweaksRoot || 'https://ranaldsgift.github.io/KefinTweaks/';
+        const cfg = window.KefinTweaksConfig || {};
+        // Prefer pinned tip (commit/tag); fall back to symbolic root (e.g. @latest)
+        let root = String(cfg.kefinTweaksRootResolved || cfg.kefinTweaksRoot || '').trim();
+        if (!root) root = 'https://ranaldsgift.github.io/KefinTweaks/';
+        if (root.charAt(root.length - 1) !== '/') root += '/';
+        return root;
     }
     
     const KEFIN_TWEAKS_DEFAULT_SKINS_CONFIG = {
@@ -166,6 +171,11 @@
             {
                 name: 'Unhide Native User Home Controls on User > Home settings page',
                 url: `${getKefinTweaksRoot()}skins/optional/global/unhideNativeUserHomeControls.css`,
+                enabled: false
+            },
+            {
+                name: 'Hide Recording Controls',
+                url: `${getKefinTweaksRoot()}skins/optional/global/hideRecordingControls.css`,
                 enabled: false
             },
             // ================================================================
@@ -349,6 +359,11 @@
                         enabled: false
                     },
                     {
+                        name: 'Fully Transparent App Bar',
+                        url: `${getKefinTweaksRoot()}skins/optional/ElegantFin/transparentAppBar.css`,
+                        enabled: false
+                    },
+                    {
                         // TEMPORARY. mihaif7's companion sheet that makes ElegantFin
                         // work on Jellyfin 12's Modern layout, which upstream
                         // ElegantFin declines to support for now (lscambo13/ElegantFin
@@ -369,7 +384,7 @@
                         // both together. The pin is the tag; the file is the
                         // release's -latest.css copy, so the include's saved key
                         // (built from the filename) stays the same across bumps.
-                        name: 'Jellyfin 12 Modern Layout Support (elegantfin-jf12)',
+                        name: 'ElegantFin Patch for Modern UI',
                         url: 'https://cdn.jsdelivr.net/gh/mihaif7/elegantfin-jf12@v26.10.13/Theme/ElegantFin-jf12-modern-latest.css',
                         enabled: true,
                         loadLast: true
@@ -565,6 +580,7 @@
                         urls: [
                             'https://cdn.jsdelivr.net/gh/ya0903/NetFin@main/netfin.css',
                             `${getKefinTweaksRoot()}skins/netfin-kefin.css`,
+                            `${getKefinTweaksRoot()}skins/fin-kefin-10.11.css`
                         ]
                     },
                 ],
@@ -778,12 +794,14 @@
                         // panels, same selectors, both !important), so it has
                         // to follow the palette.
                         name: 'Lite mode',
+                        description: 'For TVs, old tablets and Raspberry-Pi-class clients. Turns off the costly effects: smaller blur radius, no backdrop blur on large panels, small fixed-size badges, no entrance animations or hover lifts and no smooth scrolling. Import it after theme.css and your palette.',
                         url: 'https://cdn.jsdelivr.net/gh/n00bcodr/Jellyfish/lite.css',
                         enabled: false,
                         afterColorScheme: true
                     },
                     {
                         name: 'Jellyfin Enhanced add-on',
+                        description: 'Optional, if you use the Jellyfin Enhanced plugin. Styles the plugin\'s header "More" menu, the active-streams panel, form-control fonts and the plugin\'s own CSS variables - none of which go through its Themer - and fixes the icon tray collapsing into "..." when KefinTweaks breadcrumbs are on. Import it after theme.css (and your palette).',
                         url: 'https://cdn.jsdelivr.net/gh/n00bcodr/Jellyfish/jellyfin-enhanced.css',
                         enabled: false,
                         afterColorScheme: true

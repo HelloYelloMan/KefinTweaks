@@ -6,20 +6,6 @@
 	grid-column: 1 / 5;
 }
 
-/* Media bar: this top override matches the ElegantFin "Media Bar Support"
-   add-on's absolute layout (NeutralFin keeps a two-row header, so the add-on's
-   single-row breakpoint math needs correcting). It must ONLY apply while that
-   add-on is loaded — without it, the stock media bar is position:relative and
-   NeutralFin's own hero offsets (negative top/margin pulling it under the
-   header) are the intended layout; forcing a large positive top onto that
-   pushes the bar way down the page. The add-on is injected by the KefinTweaks
-   skin manager as a <link>, so its presence is detectable via :has(). */
-/* Also the local copy (skins/optional/ElegantFin/mediaBarSupport.css), which is the
-   default-on include and does not carry the upstream filename. */
-html:has(link[href*="media-bar-plugin-support"], link[href*="mediaBarSupport"]) #slides-container {
-    top: calc(var(--appBarHeight) * 2 + 1.25em) !important;
-}
-
 .skinHeader
 	.headerTabs.sectionTabs
 	.emby-tabs-slider
@@ -40,4 +26,14 @@ html:has(link[href*="media-bar-plugin-support"], link[href*="mediaBarSupport"]) 
  * margin: the text stays where it is (2026-11-30). */
 #itemDetailPage .overview:not(.detail-clamp-text) {
   margin-top: 0;
+}
+@media only screen and (max-width: 767px) and (orientation: portrait) {
+	#slides-container.noautofocus .detailButton.trailer-button {
+		 background: buttonface !important;
+		 color: inherit !important;    
+		 margin: 0 !important;
+	}
+	#slides-container.noautofocus .detailButton.trailer-button .trailer-text {
+		display: none;
+	}
 }

@@ -295,20 +295,34 @@
         return 'row';
     }
 
-    function appendBoolPrefField(fields, value, serverValue) {
-        // Persist defined bools even when equal to server default so user choice survives reload.
+    function appendBoolPrefField(fields, value, serverValue, serverKnown) {
+        // Empty inherits the server value. A bool is stored only when it differs, or when
+        // this is a re-serialize without server context and the pref already has an explicit value.
         if (value === undefined) {
             fields.push('');
             return;
         }
-        fields.push(value === true ? 'true' : 'false');
+        const bool = value === true;
+        if (serverKnown && bool === (serverValue === true)) {
+            fields.push('');
+            return;
+        }
+        fields.push(bool ? 'true' : 'false');
     }
 
-    function appendPrefField(fields, value, serverValue) {
-        // Persist defined overrides even when equal to server default so user choice survives reload.
+    function appendPrefField(fields, value, serverValue, serverKnown) {
+        // Empty inherits the server value. Store a value when it differs from the server,
+        // or when re-serializing an existing explicit pref without server context.
         if (value == null || value === '') {
             fields.push('');
             return;
+        }
+        if (serverKnown) {
+            const serverNorm = serverValue == null || serverValue === '' ? '' : String(serverValue);
+            if (String(value) === serverNorm) {
+                fields.push('');
+                return;
+            }
         }
         fields.push(String(value));
     }
@@ -532,43 +546,52 @@
     let sanitizePersistInFlight = false;
 
     function serializeSectionPref(sectionId, enabled, overrides = {}, serverDefaults = {}) {
+        const known = (key) => Object.prototype.hasOwnProperty.call(serverDefaults, key);
         const fields = [sectionId, enabled === false ? 'false' : 'true'];
-        appendPrefField(fields, overrides.order, serverDefaults.order);
-        appendPrefField(fields, overrides.ttl, serverDefaults.ttl);
-        appendPrefField(fields, overrides.cardFormat, serverDefaults.cardFormat);
+        appendPrefField(fields, overrides.order, serverDefaults.order, known('order'));
+        appendPrefField(fields, overrides.ttl, serverDefaults.ttl, known('ttl'));
+        appendPrefField(fields, overrides.cardFormat, serverDefaults.cardFormat, known('cardFormat'));
         let anim = overrides.animationEnabled;
         if (anim === undefined && overrides.panAnimation !== undefined) anim = overrides.panAnimation;
         const serverAnim = serverDefaults.animationEnabled ?? serverDefaults.panAnimation;
-        appendBoolPrefField(fields, anim, serverAnim);
-        appendBoolPrefField(fields, overrides.hideName, serverDefaults.hideName);
-        appendBoolPrefField(fields, overrides.hideCardTitles, serverDefaults.hideCardTitles);
-        appendPrefField(fields, overrides.cardTitlePosition, serverDefaults.cardTitlePosition);
-        appendPrefField(fields, overrides.borderStyle, serverDefaults.borderStyle);
-        appendPrefField(fields, overrides.spotlightLayout, serverDefaults.spotlightLayout);
-        appendPrefField(fields, overrides.spotlightSize, serverDefaults.spotlightSize);
-        appendPrefField(fields, overrides.spotlightTileCount, serverDefaults.spotlightTileCount);
+        appendBoolPrefField(fields, anim, serverAnim, known('animationEnabled') || known('panAnimation'));
+        appendBoolPrefField(fields, overrides.hideName, serverDefaults.hideName, known('hideName'));
+        appendBoolPrefField(fields, overrides.hideCardTitles, serverDefaults.hideCardTitles, known('hideCardTitles'));
+        appendPrefField(fields, overrides.cardTitlePosition, serverDefaults.cardTitlePosition, known('cardTitlePosition'));
+        appendPrefField(fields, overrides.borderStyle, serverDefaults.borderStyle, known('borderStyle'));
+        appendPrefField(fields, overrides.spotlightLayout, serverDefaults.spotlightLayout, known('spotlightLayout'));
+        appendPrefField(fields, overrides.spotlightSize, serverDefaults.spotlightSize, known('spotlightSize'));
+        appendPrefField(fields, overrides.spotlightTileCount, serverDefaults.spotlightTileCount, known('spotlightTileCount'));
         {
-            const layout = normalizeItemsLayout(
-                overrides.itemsLayout ?? (overrides.gridExpanded === true ? 'grid' : 'row')
-            );
-            const serverLayout = normalizeItemsLayout(
-                serverDefaults.itemsLayout ?? (serverDefaults.gridExpanded === true ? 'grid' : 'row')
-            );
-            // Empty = default row; persist 'grid' as 'true' for legacy readers
-            if (layout === serverLayout || layout === 'row') fields.push('');
-            else if (layout === 'grid') fields.push('true');
-            else fields.push('');
+            const layoutKnown = known('itemsLayout') || known('gridExpanded');
+            const hasLayoutOverride = overrides.itemsLayout === 'grid' || overrides.itemsLayout === 'row'
+                || overrides.gridExpanded === true;
+            const layout = hasLayoutOverride
+                ? normalizeItemsLayout(overrides.itemsLayout ?? overrides.gridExpanded)
+                : null;
+            // Empty inherits the server layout. 'true' is grid for legacy readers; 'row' is an explicit row override.
+            if (!hasLayoutOverride) fields.push('');
+            else if (!layoutKnown) {
+                fields.push(layout === 'grid' ? 'true' : 'row');
+            } else {
+                const serverLayout = normalizeItemsLayout(
+                    serverDefaults.itemsLayout ?? (serverDefaults.gridExpanded === true ? 'grid' : 'row')
+                );
+                if (layout === serverLayout) fields.push('');
+                else fields.push(layout === 'grid' ? 'true' : 'row');
+            }
         }
-        appendPrefField(fields, overrides.cardTitleCapitalization, serverDefaults.cardTitleCapitalization);
-        appendPrefField(fields, overrides.cardTitleFontFamily, serverDefaults.cardTitleFontFamily);
-        appendPrefField(fields, overrides.cardTitleFontSize, serverDefaults.cardTitleFontSize);
-        appendPrefField(fields, overrides.borderColor, serverDefaults.borderColor);
-        appendPrefField(fields, overrides.cardTitleColor, serverDefaults.cardTitleColor);
-        appendBoolPrefField(fields, overrides.useGaplessCards, serverDefaults.useGaplessCards);
+        appendPrefField(fields, overrides.cardTitleCapitalization, serverDefaults.cardTitleCapitalization, known('cardTitleCapitalization'));
+        appendPrefField(fields, overrides.cardTitleFontFamily, serverDefaults.cardTitleFontFamily, known('cardTitleFontFamily'));
+        appendPrefField(fields, overrides.cardTitleFontSize, serverDefaults.cardTitleFontSize, known('cardTitleFontSize'));
+        appendPrefField(fields, overrides.borderColor, serverDefaults.borderColor, known('borderColor'));
+        appendPrefField(fields, overrides.cardTitleColor, serverDefaults.cardTitleColor, known('cardTitleColor'));
+        appendBoolPrefField(fields, overrides.useGaplessCards, serverDefaults.useGaplessCards, known('useGaplessCards'));
         appendPrefField(
             fields,
             normalizeRenderMode(overrides.renderMode),
-            normalizeRenderMode(serverDefaults.renderMode) || 'Normal'
+            normalizeRenderMode(serverDefaults.renderMode) || 'Normal',
+            known('renderMode')
         );
         return fields.join(';');
     }
@@ -1417,34 +1440,46 @@
         return { layout, size, tileCount };
     }
 
+    function isPinnedSectionId(id) {
+        const value = String(id || '');
+        return value.startsWith(PINNED_LIST_ID_PREFIX) || value.startsWith(PINNED_PARENT_ID_PREFIX);
+    }
+
     function getServerSectionDefaults(section) {
         if (!section) return {};
-        const spotlight = section.spotlightConfig || {};
-        const resolved = resolveSpotlightPresentationLocal(spotlight);
         const id = String(section.id || '');
-        const isPinned = id.startsWith(PINNED_LIST_ID_PREFIX) || id.startsWith(PINNED_PARENT_ID_PREFIX);
-        return {
-            renderMode: resolveRenderMode(section),
-            order: isPinned ? PINNED_DEFAULT_ORDER : (section.order ?? 0),
-            ttl: section.ttl,
-            cardFormat: section.cardFormat,
+        const isPinned = isPinnedSectionId(id);
+        // Pins are rebuilt as Normal/Poster on every load and are absent from the server catalog.
+        // An already-overridden copy must not become the baseline, or a later full-pref save
+        // (reorder) treats Spotlight as "unchanged" and drops the only stored mode.
+        const source = isPinned
+            ? { id: section.id, renderMode: 'Normal', cardFormat: 'Poster' }
+            : section;
+        const spotlight = source.spotlightConfig || {};
+        const resolved = resolveSpotlightPresentationLocal(spotlight);
+        const defaults = {
+            renderMode: resolveRenderMode(source),
+            order: isPinned ? PINNED_DEFAULT_ORDER : (source.order ?? 0),
+            ttl: source.ttl,
+            cardFormat: source.cardFormat,
             animationEnabled: spotlight.panAnimation !== false,
             panAnimation: spotlight.panAnimation !== false,
-            hideName: section.hideName === true,
-            hideCardTitles: section.cardTitleVisibility === 'hidden' || section.hideCardTitles === true,
-            cardTitlePosition: section.cardTitlePosition || '',
-            borderStyle: section.borderStyle || '',
-            borderColor: section.borderColor || '',
+            hideName: source.hideName === true,
+            hideCardTitles: source.cardTitleVisibility === 'hidden' || source.hideCardTitles === true,
+            cardTitlePosition: source.cardTitlePosition || '',
+            borderStyle: source.borderStyle || '',
+            borderColor: source.borderColor || '',
             spotlightLayout: resolved.layout,
             spotlightSize: resolved.size,
             spotlightTileCount: resolved.tileCount,
-            itemsLayout: 'row',
-            useGaplessCards: false,
-            cardTitleCapitalization: section.cardTitleCapitalization || 'normal',
-            cardTitleFontFamily: section.cardTitleFontFamily || 'default',
-            cardTitleFontSize: section.cardTitleFontSize || 'normal',
-            cardTitleColor: section.cardTitleColor || ''
+            itemsLayout: (source.itemsLayout === 'grid' || source.gridExpanded === true) ? 'grid' : 'row',
+            useGaplessCards: source.useGaplessCards === true,
+            cardTitleCapitalization: source.cardTitleCapitalization || 'normal',
+            cardTitleFontFamily: source.cardTitleFontFamily || 'default',
+            cardTitleFontSize: source.cardTitleFontSize || 'normal',
+            cardTitleColor: source.cardTitleColor || ''
         };
+        return defaults;
     }
 
     function applyUserSectionOverrides(sections, homeScreen, options = {}) {
@@ -1458,18 +1493,29 @@
             let next = { ...section };
 
             // UI pref: apply for all sections (not gated by userConfigurable)
-            if (pref?.itemsLayout && pref.itemsLayout !== 'row') next.itemsLayout = pref.itemsLayout;
-            else if (pref?.gridExpanded === true) next.itemsLayout = 'grid';
+            const serverItemsLayout = (section.itemsLayout === 'grid' || section.gridExpanded === true)
+                ? 'grid'
+                : (section.itemsLayout === 'row' ? 'row' : null);
+            if (pref?.itemsLayout === 'grid' || pref?.gridExpanded === true) next.itemsLayout = 'grid';
+            else if (pref?.itemsLayout === 'row') next.itemsLayout = 'row';
+            else if (serverItemsLayout) next.itemsLayout = serverItemsLayout;
             else delete next.itemsLayout;
             delete next.gridExpanded;
             if (pref?.useGaplessCards === true) next.useGaplessCards = true;
+            else if (pref?.useGaplessCards === false) next.useGaplessCards = false;
+            else if (section.useGaplessCards === true) next.useGaplessCards = true;
+            else if (section.useGaplessCards === false) next.useGaplessCards = false;
             else delete next.useGaplessCards;
 
             if (section.userConfigurable === false) return next;
             if (!pref) return next;
-            const serverDefaults = getServerSectionDefaults(
-                serverById.get(section.id) || serverById.get(storedId) || section
-            );
+            // Catalog sections resolve to the original server row. Anything already overridden
+            // keeps the defaults from the first pass. Recomputing from `section` would record
+            // the user's own values as the baseline (pins are not in serverById).
+            const serverSection = serverById.get(section.id) || serverById.get(storedId);
+            const serverDefaults = serverSection
+                ? getServerSectionDefaults(serverSection)
+                : (section._userPrefDefaults || getServerSectionDefaults(section));
             if (pref.enabled !== undefined) next.enabled = pref.enabled;
             if (pref.renderMode !== undefined) {
                 next.renderMode = pref.renderMode;
@@ -1748,8 +1794,8 @@
             parts[0] = storedId;
             if (parts[1] === '') parts[1] = 'true';
             const normalized = normalizeItemsLayout(layout);
-            // Empty = row; 'true' for grid (legacy)
-            parts[13] = normalized === 'grid' ? 'true' : '';
+            // 'true' is grid for legacy readers; 'row' is an explicit row override. Empty is not written here.
+            parts[13] = normalized === 'grid' ? 'true' : 'row';
             if (useHomeScreen) {
                 bucket = upsertSectionPref(bucket, parts.join(';'));
                 return await saveKefinTweaksHomeScreen(bucket, displayPrefs);

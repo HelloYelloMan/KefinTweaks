@@ -277,3 +277,8 @@ html.vt-sg-outer .cardScalable.vt-sg-frame > .cardOverlayContainer {
 #itemDetailPage .overview:not(.detail-clamp-text) {
   margin-top: 0;
 }
+@media only screen and (max-width: 767px) and (orientation: portrait) {
+	#slides-container.noautofocus .detailButton.trailer-button .trailer-text {
+		display: none;
+	}
+}

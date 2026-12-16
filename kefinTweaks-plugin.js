@@ -390,6 +390,9 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
     }
 
     async function loadKefinTweaksLoaderFromRoot(root) {
+        if (rootPredatesKefinLoader(root)) {
+            return Promise.reject(new Error('Pin predates kefinTweaks-loader.js'));
+        }
         const normalized = root.endsWith('/') ? root : root + '/';
         if (window.KefinTweaksLoader) return window.KefinTweaksLoader;
         const url = await withCacheToken(`${normalized}scripts/kefinTweaks-loader.js`);
@@ -408,6 +411,44 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
             script.src = url;
             script.async = false;
             script.onload = () => resolve(window.KefinTweaksLoader);
+            script.onerror = () => reject(new Error('Failed to load ' + url));
+            document.head.appendChild(script);
+        });
+    }
+
+    /** True for bakeds that early-return on official CDN (isOfficialCdn gate). */
+    function isBrickedOfficialCdnBakeScript(scriptText) {
+        return String(scriptText || '').includes('isOfficialCdn');
+    }
+
+    function getLatestSymbolicRoot() {
+        return normalizeKefinRootUrl(JSDELIVR_BASE + '@latest/');
+    }
+
+    /**
+     * Load loader from root even if another KefinTweaksLoader is already sticky.
+     * Used by bricked-bake heal so a pinned broken tag cannot supply the builder.
+     */
+    function loadKefinTweaksLoaderFromRootForced(root) {
+        const normalized = root.endsWith('/') ? root : root + '/';
+        const url = `${normalized}scripts/kefinTweaks-loader.js`;
+        const existingForUrl = document.querySelector(`script[src="${url}"]`);
+        if (window.KefinTweaksLoader && existingForUrl) {
+            return Promise.resolve(window.KefinTweaksLoader);
+        }
+        try {
+            delete window.KefinTweaksLoader;
+        } catch (e) {
+            window.KefinTweaksLoader = undefined;
+        }
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = url;
+            script.async = false;
+            script.onload = () => {
+                if (window.KefinTweaksLoader) resolve(window.KefinTweaksLoader);
+                else reject(new Error('KefinTweaksLoader missing after load: ' + url));
+            };
             script.onerror = () => reject(new Error('Failed to load ' + url));
             document.head.appendChild(script);
         });
@@ -564,8 +605,42 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
     }
 
     /**
+     * Inject plan assets the attached bake did not include. Path matching in
+     * applyAssetsToDocument skips files already loaded from another root.
+     * Does not write the injector entry.
+     */
+    async function fillMissingBakedAssets(config) {
+        const rootRaw = (config && (config.kefinTweaksRootResolved || config.kefinTweaksRoot)) || '';
+        const root = normalizeKefinRootUrl(rootRaw);
+        if (!root || root === '/' || rootPredatesKefinLoader(root)) return null;
+        await loadKefinTweaksLoaderFromRootForced(root);
+        const Loader = window.KefinTweaksLoader;
+        if (!Loader || typeof Loader.buildLoadPlan !== 'function' || typeof Loader.applyAssetsToDocument !== 'function') {
+            return null;
+        }
+        if (typeof Loader.ensureKefinTweaksApi === 'function') {
+            Loader.ensureKefinTweaksApi(Loader.SCRIPT_DEFINITIONS);
+        }
+        let major = null;
+        try {
+            major = await window.KefinTweaks.getJellyfinMajorVersion();
+        } catch (e) { /* ignore */ }
+        const planRoot = Loader.getResolvedKefinRoot
+            ? Loader.getResolvedKefinRoot(config)
+            : root;
+        const plan = Loader.buildLoadPlan(config, major, {
+            root: planRoot,
+            configOnly: config.enabled === false
+        });
+        Loader.applyAssetsToDocument(plan.assets);
+        console.log('[KefinTweaks Installer] Gap-filled baked assets from', planRoot);
+        return plan;
+    }
+
+    /**
      * Admin + bake already on page: tip resolve/persist/sync without loading live injector.js.
-     * Tip advanced → persist Config+bake then forced reload. Tip unchanged → stamp sync only.
+     * Tip advanced → gap-fill, persist Config+bake, then forced reload.
+     * Tip unchanged → gap-fill and stamp sync.
      */
     async function handleAdminAttachedBakeTipSync(config) {
         const symbolic = config?.kefinTweaksRoot || '';
@@ -589,6 +664,12 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
             }
 
             try {
+                await fillMissingBakedAssets(config);
+            } catch (e) {
+                console.warn('[KefinTweaks Installer] Gap fill before tip reload failed:', e);
+            }
+
+            try {
                 const persisted = await saveConfigToJavaScriptInjector(config);
                 if (persisted) {
                     scheduleForcedTipReloadCountdown({ symbolicRoot: symbolic, nextResolved: tip });
@@ -602,7 +683,7 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
             return;
         }
 
-        // Tip unchanged — stamp sync only (no live inject, no reload)
+        // Tip unchanged — gap-fill missing assets, then stamp sync (no reload)
         try {
             const loadRoot = current || tip;
             if (!loadRoot) return;
@@ -624,6 +705,10 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
                 root: planRoot,
                 configOnly: config.enabled === false
             });
+            if (typeof Loader.applyAssetsToDocument === 'function') {
+                Loader.applyAssetsToDocument(plan.assets);
+                console.log('[KefinTweaks Installer] Gap-filled baked assets from', planRoot);
+            }
             const syncResult = await Loader.syncKefinTweaksInjector(plan);
             console.log(
                 '[KefinTweaks Installer] Attached bake stamp sync:',
@@ -634,12 +719,698 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
         }
     }
 
+    // --- Latest release update prompt (admin; runs from plugin so bake-attached path still checks) ---
+
+    function normalizeReleaseTag(tag) {
+        const t = String(tag || '').trim();
+        if (!t) return '';
+        return t.startsWith('v') || t.startsWith('V') ? `v${t.slice(1)}` : `v${t}`;
+    }
+
+    function normalizeUpdateState(config) {
+        if (!config || typeof config !== 'object') return { dismissed: true, latestVersion: '' };
+        if (!config.updateState || typeof config.updateState !== 'object') {
+            config.updateState = { dismissed: true, latestVersion: '' };
+        } else {
+            if (typeof config.updateState.dismissed !== 'boolean') {
+                config.updateState.dismissed = true;
+            }
+            if (typeof config.updateState.latestVersion !== 'string') {
+                config.updateState.latestVersion = '';
+            } else {
+                config.updateState.latestVersion = normalizeReleaseTag(config.updateState.latestVersion)
+                    || config.updateState.latestVersion;
+            }
+        }
+        return config.updateState;
+    }
+
+    function isGithubJsdelivrKefinRoot(root) {
+        return /cdn\.jsdelivr\.net\/gh\/ranaldsgift\/KefinTweaks@/i.test(String(root || ''));
+    }
+
+    function isSymbolicLatestRoot(root) {
+        return /@latest(\/|$)/i.test(String(root || ''));
+    }
+
+    function parseGithubRootRef(root) {
+        const s = String(root || '');
+        const floating = s.match(/@(latest|main|master|experimental)(\/|$)/i);
+        if (floating) {
+            const name = floating[1].toLowerCase();
+            return { kind: name === 'master' ? 'main' : name, value: name === 'master' ? 'main' : name };
+        }
+        const semver = s.match(/@(v?\d+\.\d+\.\d+)(\/|$)/i);
+        if (semver) {
+            return { kind: 'semver', value: normalizeReleaseTag(semver[1]) };
+        }
+        const sha = s.match(/@([0-9a-f]{40})(\/|$)/i);
+        if (sha) {
+            return { kind: 'sha', value: sha[1].toLowerCase() };
+        }
+        return null;
+    }
+
+    /** GitHub release tags before v0.5.0 do not ship scripts/kefinTweaks-loader.js. */
+    function rootPredatesKefinLoader(root) {
+        if (!isGithubJsdelivrKefinRoot(root)) return false;
+        const ref = parseGithubRootRef(root);
+        if (!ref || ref.kind !== 'semver') return false;
+        const parts = String(ref.value).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10));
+        if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return false;
+        const major = parts[0];
+        const minor = parts[1];
+        return major === 0 && minor < 5;
+    }
+
+    function parseShaFromRoot(root) {
+        const m = String(root || '').match(/@([0-9a-f]{40})(\/|$)/i);
+        return m ? m[1].toLowerCase() : null;
+    }
+
+    async function waitForGlobal(getter, timeoutMs = 15000, intervalMs = 250) {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+            try {
+                const value = getter();
+                if (value) return value;
+            } catch (_) { /* ignore */ }
+            await new Promise((r) => setTimeout(r, intervalMs));
+        }
+        return null;
+    }
+
+    async function persistConfigFromUpdateCheck(config) {
+        window.KefinTweaksConfig = config;
+        try {
+            // Prefer utils when baked/live scripts have loaded; fall back to plugin saver
+            const saveFn = await waitForGlobal(
+                () => window.KefinTweaksUtils?.saveConfigToJavaScriptInjector,
+                8000
+            );
+            if (saveFn) {
+                return !!(await saveFn(config));
+            }
+            return !!(await saveConfigToJavaScriptInjector(config));
+        } catch (e) {
+            console.warn('[KefinTweaks Installer] Failed to persist updateState:', e);
+            return false;
+        }
+    }
+
+    async function fetchGithubJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        return response.json();
+    }
+
+    async function fetchLatestGithubRelease() {
+        const data = await fetchGithubJson('https://api.github.com/repos/ranaldsgift/KefinTweaks/releases/latest');
+        if (!data?.tag_name) return null;
+        const publishedAt = data.published_at ? new Date(data.published_at) : null;
+        if (!publishedAt || Number.isNaN(publishedAt.getTime())) return null;
+        return {
+            tag: normalizeReleaseTag(data.tag_name),
+            publishedAt
+        };
+    }
+
+    async function fetchReleasePublishedAt(tag) {
+        const normalized = normalizeReleaseTag(tag);
+        if (!normalized) return null;
+        const data = await fetchGithubJson(
+            `https://api.github.com/repos/ranaldsgift/KefinTweaks/releases/tags/${encodeURIComponent(normalized)}`
+        );
+        if (!data?.published_at) return null;
+        const d = new Date(data.published_at);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    async function fetchCommitDate(shaOrRef) {
+        if (!shaOrRef) return null;
+        const data = await fetchGithubJson(
+            `https://api.github.com/repos/ranaldsgift/KefinTweaks/commits/${encodeURIComponent(shaOrRef)}`
+        );
+        const iso = data?.commit?.committer?.date || data?.commit?.author?.date;
+        if (!iso) return null;
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+
+    async function resolveInstalledCommitDate(config, branchName) {
+        const resolvedSha = parseShaFromRoot(config?.kefinTweaksRootResolved);
+        if (resolvedSha) {
+            const fromResolved = await fetchCommitDate(resolvedSha);
+            if (fromResolved) return fromResolved;
+        }
+        return fetchCommitDate(branchName || 'main');
+    }
+
+    /**
+     * True when the install should treat GitHub Latest as a "new update" vs current pin/tip.
+     */
+    async function isGithubInstallBehindLatest(root, config, latest) {
+        const ref = parseGithubRootRef(root);
+        if (!ref) return true;
+
+        if (ref.kind === 'semver') {
+            if (ref.value === latest.tag) return false;
+            const installedPublished = await fetchReleasePublishedAt(ref.value);
+            if (!installedPublished) return true;
+            return installedPublished.getTime() < latest.publishedAt.getTime();
+        }
+
+        if (ref.kind === 'sha') {
+            const commitDate = await fetchCommitDate(ref.value);
+            if (!commitDate) return true;
+            return commitDate.getTime() < latest.publishedAt.getTime();
+        }
+
+        if (ref.kind === 'main' || ref.kind === 'experimental') {
+            const tipDate = await resolveInstalledCommitDate(config, ref.kind);
+            if (!tipDate) return true;
+            // Tip newer than Latest ⇒ following branch tip, not a release-update prompt
+            if (tipDate.getTime() >= latest.publishedAt.getTime()) return false;
+            return true;
+        }
+
+        return true;
+    }
+
+    function buildConcreteLatestRoot(latestTag) {
+        const tag = normalizeReleaseTag(latestTag);
+        return `${JSDELIVR_BASE}@${tag}/`;
+    }
+
+    function ensureInstallerToastStyles() {
+        if (document.getElementById('kefin-installer-toast-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'kefin-installer-toast-styles';
+        style.textContent = `
+            .toast.kefin-toast-rich {
+                display: flex;
+                align-items: center;
+                gap: 0.75em;
+                max-width: min(28rem, calc(100vw - 2rem));
+            }
+            .toast.kefin-toast-rich .kefin-toast-message {
+                flex: 1 1 auto;
+                min-width: 0;
+                line-height: 1.35;
+            }
+            .toast.kefin-toast-rich .kefin-toast-link {
+                color: inherit;
+                text-decoration: underline;
+                cursor: pointer;
+            }
+            .toast.kefin-toast-rich.kefin-toast-with-buttons {
+                flex-wrap: wrap;
+                align-items: flex-start;
+            }
+            .toast.kefin-toast-rich .kefin-toast-buttons {
+                flex: 1 1 100%;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.5em;
+                margin-top: 0.15em;
+            }
+            .toast.kefin-toast-rich .kefin-toast-text-btn {
+                flex: 0 0 auto;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0.35em 0.9em;
+                margin: 0;
+                border: 1px solid rgba(255, 255, 255, 0.28);
+                border-radius: 4px;
+                background: rgba(255, 255, 255, 0.08);
+                color: inherit;
+                font: inherit;
+                font-weight: 500;
+                cursor: pointer;
+            }
+            .toast.kefin-toast-rich .kefin-toast-text-btn:hover {
+                background: rgba(255, 255, 255, 0.16);
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    /**
+     * Update prompt toast. Drawn here so every pin gets Update and Dismiss,
+     * including releases whose toaster.js ignores the button argument.
+     */
+    function showInstallerToast(message, options) {
+        if (!message) return null;
+        const buttons = Array.isArray(options?.buttons)
+            ? options.buttons.filter((b) => b && typeof b.label === 'string' && typeof b.onClick === 'function')
+            : [];
+        const link = options?.link;
+        ensureInstallerToastStyles();
+
+        let container = document.querySelector('body > .toastContainer:last-child')
+            || document.querySelector('.toastContainer');
+        let customContainer = false;
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'toastContainer';
+            (document.body || document.documentElement).appendChild(container);
+            customContainer = true;
+        }
+
+        const existing = container.querySelector('.toast');
+        if (existing) existing.remove();
+
+        const toastElement = document.createElement('div');
+        toastElement.className = 'toast kefin-toast-rich' + (buttons.length ? ' kefin-toast-with-buttons' : '');
+
+        const messageEl = document.createElement('span');
+        messageEl.className = 'kefin-toast-message';
+        if (link && typeof link.onClick === 'function') {
+            const anchor = document.createElement('a');
+            anchor.className = 'kefin-toast-link';
+            anchor.href = link.href || '#';
+            anchor.textContent = message;
+            anchor.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                try {
+                    link.onClick();
+                } catch (e) {
+                    console.error('[KefinTweaks Installer] Toast link failed:', e);
+                }
+            });
+            messageEl.appendChild(anchor);
+        } else {
+            messageEl.textContent = message;
+        }
+        toastElement.appendChild(messageEl);
+
+        if (buttons.length) {
+            const row = document.createElement('div');
+            row.className = 'kefin-toast-buttons';
+            buttons.forEach((spec) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'kefin-toast-text-btn';
+                btn.textContent = spec.label;
+                btn.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    try {
+                        spec.onClick();
+                    } catch (e) {
+                        console.error('[KefinTweaks Installer] Toast button failed:', e);
+                    }
+                });
+                row.appendChild(btn);
+            });
+            toastElement.appendChild(row);
+        }
+
+        container.appendChild(toastElement);
+        void toastElement.offsetHeight;
+        toastElement.classList.add('toastVisible');
+
+        const dismiss = () => {
+            if (!toastElement.parentNode) return;
+            toastElement.classList.add('toastHide');
+            setTimeout(() => {
+                if (toastElement.parentNode) toastElement.parentNode.removeChild(toastElement);
+                if (customContainer && container && !container.querySelector('.toast')) {
+                    container.remove();
+                }
+            }, 3000);
+        };
+
+        if (options?.autoHide) {
+            const seconds = parseFloat(String(options.duration || '8').replace('s', ''));
+            setTimeout(dismiss, Number.isNaN(seconds) ? 8000 : seconds * 1000);
+        }
+
+        return { dismiss, element: toastElement };
+    }
+
+    async function showPinnedVersionUpdateToast(config, latestTag) {
+        const tag = normalizeReleaseTag(latestTag);
+        const githubInstall = isGithubJsdelivrKefinRoot(config?.kefinTweaksRoot);
+
+        const dismissAndSave = async () => {
+            normalizeUpdateState(config);
+            config.updateState.dismissed = true;
+            if (tag) config.updateState.latestVersion = tag;
+            await persistConfigFromUpdateCheck(config);
+        };
+
+        const releaseNotesUrl = tag
+            ? `https://github.com/ranaldsgift/KefinTweaks/releases/tag/${encodeURIComponent(tag)}`
+            : 'https://github.com/ranaldsgift/KefinTweaks/releases/latest';
+        const versionLabel = tag || 'a new version';
+        const openReleaseNotes = () => {
+            try {
+                window.open(releaseNotesUrl, '_blank', 'noopener');
+            } catch (_) { /* ignore */ }
+        };
+
+        const updateMessage = `KefinTweaks ${versionLabel} is available!`;
+        const handle = showInstallerToast(updateMessage, {
+            link: {
+                href: releaseNotesUrl,
+                onClick: openReleaseNotes
+            },
+            buttons: [
+                {
+                    label: 'Update',
+                    onClick: async () => {
+                        try {
+                            normalizeUpdateState(config);
+                            config.updateState.dismissed = true;
+                            if (tag) config.updateState.latestVersion = tag;
+
+                            if (githubInstall && tag) {
+                                const nextRoot = buildConcreteLatestRoot(tag);
+                                config.kefinTweaksRoot = nextRoot;
+                                config.kefinTweaksRootResolved = nextRoot;
+                                await persistConfigFromUpdateCheck(config);
+                                handle?.dismiss?.();
+                                showInstallerToast(
+                                    'KefinTweaks updated. Please refresh the page for the changes to take effect.',
+                                    { autoHide: true, duration: '8' }
+                                );
+                            } else {
+                                await persistConfigFromUpdateCheck(config);
+                                handle?.dismiss?.();
+                                openReleaseNotes();
+                            }
+                        } catch (e) {
+                            console.error('[KefinTweaks Installer] Update action failed:', e);
+                        }
+                    }
+                },
+                {
+                    label: 'Dismiss',
+                    onClick: async () => {
+                        try {
+                            await dismissAndSave();
+                            handle?.dismiss?.();
+                        } catch (e) {
+                            console.error('[KefinTweaks Installer] Dismiss action failed:', e);
+                        }
+                    }
+                }
+            ]
+        });
+    }
+
+    async function checkPinnedVersionUpdate(config) {
+        const cfg = config || window.KefinTweaksConfig;
+        const root = cfg?.kefinTweaksRoot;
+        if (!root) {
+            console.log('[KefinTweaks Installer] Update check skipped: no kefinTweaksRoot');
+            return;
+        }
+
+        // Floating @latest already auto-resolves to GitHub Latest — skip this prompt flow
+        if (isSymbolicLatestRoot(root)) {
+            normalizeUpdateState(cfg);
+            console.log('[KefinTweaks Installer] Update check skipped: symbolic @latest');
+            return;
+        }
+
+        // FORK: a self-hosted root (this fork, served from the server's own web
+        // root and updated by tools/deploy.py) is never an upstream install to
+        // update. Upstream's flow counted every new upstream release as one for
+        // it, saved that into the config on an admin's page load, and offered an
+        // Update that can only act on a GitHub install.
+        if (!isGithubJsdelivrKefinRoot(root)) {
+            return;
+        }
+
+        const state = normalizeUpdateState(cfg);
+        let latest;
+        try {
+            latest = await fetchLatestGithubRelease();
+        } catch (e) {
+            console.warn('[KefinTweaks Installer] Failed to fetch latest release:', e);
+            return;
+        }
+        if (!latest?.tag) {
+            console.warn('[KefinTweaks Installer] Update check: no latest release tag');
+            return;
+        }
+
+        console.log(
+            '[KefinTweaks Installer] Update check: known=',
+            state.latestVersion || '(none)',
+            'github=',
+            latest.tag,
+            'publishedAt=',
+            latest.publishedAt?.toISOString?.() || latest.publishedAt
+        );
+
+        const known = normalizeReleaseTag(state.latestVersion);
+        if (known !== latest.tag) {
+            let markNew = false;
+            if (isGithubJsdelivrKefinRoot(root)) {
+                try {
+                    markNew = await isGithubInstallBehindLatest(root, cfg, latest);
+                } catch (e) {
+                    console.warn('[KefinTweaks Installer] Install-vs-latest compare failed; treating as new:', e);
+                    markNew = true;
+                }
+            } else {
+                markNew = true;
+            }
+
+            console.log('[KefinTweaks Installer] Update check: markNew=', markNew);
+
+            if (markNew) {
+                state.dismissed = false;
+                state.latestVersion = latest.tag;
+                await persistConfigFromUpdateCheck(cfg);
+            } else {
+                state.latestVersion = latest.tag;
+                await persistConfigFromUpdateCheck(cfg);
+            }
+        }
+
+        if (!state.dismissed) {
+            await showPinnedVersionUpdateToast(cfg, latest.tag);
+        }
+    }
+
+    /**
+     * Run once per page load from admin plugin paths (including bake-attached tip sync).
+     */
+    async function runPinnedVersionUpdateCheck(config) {
+        if (window.__kefinUpdateCheckDone) return;
+        if (!(await isAdmin())) return;
+        window.__kefinUpdateCheckDone = true;
+        try {
+            await checkPinnedVersionUpdate(config || window.KefinTweaksConfig);
+        } catch (e) {
+            console.warn('[KefinTweaks Installer] Update check failed:', e);
+        }
+    }
+
+    /**
+     * Human-readable installed version for config UI (tag, short SHA, branch, or Custom).
+     */
+    function getInstalledVersionLabel(config) {
+        const cfg = config || window.KefinTweaksConfig;
+        const root = cfg?.kefinTweaksRootResolved || cfg?.kefinTweaksRoot || '';
+        if (!root) return 'Unknown';
+
+        if (isSymbolicLatestRoot(root)) return 'latest';
+
+        const ref = parseGithubRootRef(root);
+        if (!ref) {
+            return isGithubJsdelivrKefinRoot(root) ? 'Unknown' : 'Custom';
+        }
+        if (ref.kind === 'semver') return ref.value;
+        if (ref.kind === 'sha') return ref.value.slice(0, 7);
+        if (ref.kind === 'main' || ref.kind === 'experimental') return ref.kind;
+        return 'Custom';
+    }
+
+    /**
+     * Whether GitHub Latest is newer than the current pin (ignores dismiss state).
+     * @returns {Promise<{ available: boolean, latestTag: string }>}
+     */
+    async function isUpdateAvailable(config) {
+        const cfg = config || window.KefinTweaksConfig;
+        const root = cfg?.kefinTweaksRoot;
+        if (!root || isSymbolicLatestRoot(root)) {
+            return { available: false, latestTag: '' };
+        }
+
+        let latest;
+        try {
+            latest = await fetchLatestGithubRelease();
+        } catch (e) {
+            console.warn('[KefinTweaks Installer] isUpdateAvailable: fetch failed:', e);
+            return { available: false, latestTag: '' };
+        }
+        if (!latest?.tag) return { available: false, latestTag: '' };
+
+        let available = false;
+        if (isGithubJsdelivrKefinRoot(root)) {
+            try {
+                available = await isGithubInstallBehindLatest(root, cfg, latest);
+            } catch (e) {
+                console.warn('[KefinTweaks Installer] isUpdateAvailable: compare failed:', e);
+                available = true;
+            }
+        } else {
+            available = true;
+        }
+
+        return { available, latestTag: latest.tag };
+    }
+
+    /**
+     * Force-show the update toast (ignores updateState.dismissed).
+     */
+    async function showUpdateAvailablePrompt(config, latestTag) {
+        const cfg = config || window.KefinTweaksConfig;
+        let tag = normalizeReleaseTag(latestTag);
+        if (!tag) {
+            try {
+                const latest = await fetchLatestGithubRelease();
+                tag = latest?.tag || '';
+            } catch (e) {
+                console.warn('[KefinTweaks Installer] showUpdateAvailablePrompt: fetch failed:', e);
+            }
+        }
+        if (!tag) {
+            console.warn('[KefinTweaks Installer] showUpdateAvailablePrompt: no latest tag');
+            return;
+        }
+        await showPinnedVersionUpdateToast(cfg, tag);
+    }
+
     function isKefinInjectorAttachedOnPage() {
         return !!(
             window.KefinTweaksInjectorAttached
             || window.KefinTweaksScriptsPreloaded
             || window.KefinTweaksInjectorStamp
         );
+    }
+
+    /**
+     * Detect bricked official-CDN bake (isOfficialCdn early-return) and rewrite in place
+     * using the loader from current GitHub @latest tip. User kefinTweaksRoot / assets unchanged.
+     * @returns {Promise<{ healed: boolean, reason?: string, tip?: string }>}
+     */
+    async function healBrickedOfficialCdnBake(config) {
+        if (window.__kefinBrickedBakeHealDone) {
+            return { healed: false, reason: 'already attempted' };
+        }
+        window.__kefinBrickedBakeHealDone = true;
+
+        if (!isLoggedInForInjectorWrite()) {
+            return { healed: false, reason: 'not logged in' };
+        }
+        if (!(await isAdmin())) {
+            return { healed: false, reason: 'not admin' };
+        }
+
+        try {
+            const pluginId = await findJavaScriptInjectorPlugin();
+            if (!pluginId) {
+                return { healed: false, reason: 'JavaScript Injector plugin not found' };
+            }
+            const injectorConfig = await getJavaScriptInjectorConfig(pluginId);
+            if (!injectorConfig) {
+                return { healed: false, reason: 'Could not read JS Injector configuration' };
+            }
+
+            const entry = (injectorConfig.CustomJavaScripts || []).find(
+                (s) => s.Name === 'KefinTweaks-injector' && s.Enabled !== false
+            );
+            if (!entry || !isBrickedOfficialCdnBakeScript(entry.Script)) {
+                return { healed: false, reason: 'not bricked' };
+            }
+
+            console.warn(
+                '[KefinTweaks Installer] Bricked KefinTweaks-injector detected (isOfficialCdn); rebuilding with @latest loader'
+            );
+
+            const latestSymbolic = getLatestSymbolicRoot();
+            const latestTip = normalizeKefinRootUrl(await resolveRootVersion(latestSymbolic));
+            await loadKefinTweaksLoaderFromRootForced(latestTip);
+            const Loader = window.KefinTweaksLoader;
+            if (!Loader || typeof Loader.buildInjectorScript !== 'function') {
+                return { healed: false, reason: 'KefinTweaksLoader unavailable from @latest tip' };
+            }
+
+            Loader.ensureKefinTweaksApi(Loader.SCRIPT_DEFINITIONS);
+            let major = null;
+            try {
+                major = await window.KefinTweaks.getJellyfinMajorVersion();
+            } catch (e) {
+                console.warn('[KefinTweaks Installer] Could not resolve Jellyfin major for bricked-bake heal:', e);
+            }
+
+            const planRoot = Loader.getResolvedKefinRoot
+                ? Loader.getResolvedKefinRoot(config)
+                : normalizeKefinRootUrl(config?.kefinTweaksRootResolved || config?.kefinTweaksRoot || '');
+            const plan = Loader.buildLoadPlan(config, major, {
+                root: planRoot,
+                configOnly: config?.enabled === false
+            });
+            const injectorScriptContent = Loader.buildInjectorScript(plan);
+            if (isBrickedOfficialCdnBakeScript(injectorScriptContent)) {
+                console.error(
+                    '[KefinTweaks Installer] @latest loader still produces bricked bake; aborting heal'
+                );
+                return { healed: false, reason: 'latest loader still bricked' };
+            }
+
+            const configScriptContent = `// KefinTweaks Configuration
+// This file is automatically generated by KefinTweaks Installer
+// Do not edit manually unless you know what you're doing
+
+window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
+
+            if (!injectorConfig.CustomJavaScripts) {
+                injectorConfig.CustomJavaScripts = [];
+            }
+            injectorConfig.CustomJavaScripts = Loader.upsertInjectorEntries(
+                injectorConfig.CustomJavaScripts,
+                { configScriptContent, injectorScriptContent }
+            );
+
+            const server = ApiClient._serverAddress;
+            const response = await fetch(`${server}/Plugins/${pluginId}/Configuration`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': getAuthHeader(),
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(injectorConfig)
+            });
+            if (!response.ok) {
+                return {
+                    healed: false,
+                    reason: `POST failed HTTP ${response.status}: ${response.statusText}`
+                };
+            }
+
+            console.log(
+                '[KefinTweaks Installer] Bricked bake rebuilt from @latest loader tip:',
+                latestTip,
+                '(' + ((plan.assets && plan.assets.length) || 0) + ' assets)'
+            );
+            scheduleForcedTipReloadCountdown({
+                symbolicRoot: latestSymbolic,
+                nextResolved: latestTip
+            });
+            return { healed: true, tip: latestTip };
+        } catch (err) {
+            console.warn('[KefinTweaks Installer] healBrickedOfficialCdnBake failed:', err);
+            return { healed: false, reason: err?.message || String(err) };
+        }
     }
 
     async function waitForLoginForInjectorWrite(maxWaitMs = 10000, checkInterval = 250) {
@@ -1706,6 +2477,14 @@ window.KefinTweaksConfig = ${JSON.stringify(config, null, 2)};`;
 
     // Make function globally accessible
     window.openKefinTweaksSourceModal = openKefinTweaksSourceModal;
+    window.KefinTweaksInstaller = window.KefinTweaksInstaller || {};
+    window.KefinTweaksInstaller.getInstalledVersionLabel = getInstalledVersionLabel;
+    window.KefinTweaksInstaller.isUpdateAvailable = isUpdateAvailable;
+    window.KefinTweaksInstaller.showUpdateAvailablePrompt = showUpdateAvailablePrompt;
+    // Also expose flat helpers for simple call sites
+    window.getKefinTweaksInstalledVersionLabel = getInstalledVersionLabel;
+    window.isKefinTweaksUpdateAvailable = isUpdateAvailable;
+    window.showKefinTweaksUpdateAvailablePrompt = showUpdateAvailablePrompt;
 
     // Prevent concurrent card inserts (async config fetch races past DOM checks)
     let pluginCardAddInProgress = false;
@@ -2242,11 +3021,120 @@ main.MuiBox-root .customPage.libraryPage:not(.noSecondaryNavPage)[data-kefin-cus
         style.textContent = css;
     }
 
+    function escapeVersionLabel(text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function ensureConfigVersionClusterStyles() {
+        if (document.getElementById('kefin-config-version-cluster-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'kefin-config-version-cluster-styles';
+        style.textContent = `
+            .kefin-config-version-cluster {
+                margin-left: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 0.6em;
+                flex-wrap: wrap;
+            }
+            .kefin-config-version-label {
+                margin: 0;
+                opacity: 0.75;
+                font-size: 0.95em;
+                white-space: nowrap;
+            }
+            .kefin-config-update-badge {
+                display: none;
+                padding: 0.35em 0.85em;
+                font-size: 0.85em;
+                font-weight: 600;
+                line-height: 1.2;
+                border-radius: 999px;
+                border: 1px solid rgba(82, 196, 26, 0.55);
+                background: rgba(82, 196, 26, 0.18);
+                color: inherit;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            .kefin-config-update-badge.is-visible {
+                display: inline-flex;
+                align-items: center;
+            }
+            .kefin-config-update-badge:hover {
+                background: rgba(82, 196, 26, 0.28);
+            }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    function wireUpdateAvailableBadge(updateBadge) {
+        if (!updateBadge || updateBadge.dataset.kefinUpdateWired === 'true') return;
+        updateBadge.dataset.kefinUpdateWired = 'true';
+        updateBadge.addEventListener('click', async () => {
+            try {
+                updateBadge.disabled = true;
+                await showUpdateAvailablePrompt(window.KefinTweaksConfig, updateBadge.dataset.latestTag || '');
+            } catch (error) {
+                console.error('[KefinTweaks Installer] Failed to open update prompt:', error);
+            } finally {
+                updateBadge.disabled = false;
+            }
+        });
+
+        (async () => {
+            try {
+                const result = await isUpdateAvailable(window.KefinTweaksConfig);
+                if (!result?.available || !updateBadge.isConnected) return;
+                if (result.latestTag) updateBadge.dataset.latestTag = result.latestTag;
+                updateBadge.hidden = false;
+                updateBadge.classList.add('is-visible');
+            } catch (error) {
+                console.warn('[KefinTweaks Installer] Update availability check failed:', error);
+            }
+        })();
+    }
+
+    /**
+     * Older configuration.js builds the modal without the version cluster.
+     * This plugin script is loaded from @latest, so insert the cluster when it is missing.
+     */
+    function injectConfigModalVersionCluster() {
+        if (document.getElementById('kefinTweaksInstalledVersion')) return;
+        const sourceBtn = document.getElementById('changeKefinTweaksSourceBtn');
+        const host = sourceBtn?.parentElement;
+        if (!host) return;
+
+        ensureConfigVersionClusterStyles();
+        const label = getInstalledVersionLabel(window.KefinTweaksConfig) || 'Unknown';
+        const cluster = document.createElement('div');
+        cluster.className = 'kefin-config-version-cluster';
+        cluster.dataset.kefinVersionInjected = 'true';
+        cluster.innerHTML = `
+            <span id="kefinTweaksInstalledVersion" class="listItemBodyText secondary kefin-config-version-label" title="Installed KefinTweaks version">${escapeVersionLabel(label)}</span>
+            <button type="button" id="kefinTweaksUpdateAvailableBadge" class="kefin-config-update-badge" title="A newer KefinTweaks release is available" aria-label="Update available" hidden>
+                Update Available!
+            </button>
+        `;
+        host.appendChild(cluster);
+        wireUpdateAvailableBadge(cluster.querySelector('#kefinTweaksUpdateAvailableBadge'));
+    }
+
+    function watchConfigModalForVersionCluster() {
+        injectConfigModalVersionCluster();
+        const observer = new MutationObserver(() => injectConfigModalVersionCluster());
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+
     // Initialize the installer (no login/admin gate — admin is checked when rendering the card)
     function initialize() {
         checkAndLoadInjector();
         injectPluginCardCss();
         setupOnViewShow();
+        watchConfigModalForVersionCluster();
     }
 
     // Resolve @latest, @main, or @experimental to actual version/commit hash (same as injector.js)
@@ -2444,14 +3332,55 @@ main.MuiBox-root .customPage.libraryPage:not(.noSecondaryNavPage)[data-kefin-cus
                 return;
             }
 
-            // Bake already on page: never load live injector.js (prevents dual SHA trees)
+            // Bake already on page: prefer tip sync / heal; only dual-load when bake is inert
+            let attachedBakeInertFallthrough = false;
             if (isKefinInjectorAttachedOnPage()) {
-                if (!(await isAdmin())) {
+                const admin = await isAdmin();
+                if (admin) {
+                    console.log('[KefinTweaks Installer] KefinTweaks-injector attached; admin tip sync without live inject');
+                    await waitForLoginForInjectorWrite();
+                    const heal = await healBrickedOfficialCdnBake(config);
+                    if (heal.healed || window.__kefinTipReloadScheduled) {
+                        // Latest release check must run here — injector.js is not loaded on this path
+                        await runPinnedVersionUpdateCheck(config);
+                        return;
+                    }
+                    await handleAdminAttachedBakeTipSync(config);
+                    await runPinnedVersionUpdateCheck(config);
+                    if (window.KefinTweaksScriptsPreloaded || window.__kefinTipReloadScheduled) {
+                        return;
+                    }
+                    console.warn(
+                        '[KefinTweaks Installer] Bake attached but scripts not preloaded; falling through to live injector.js'
+                    );
+                    attachedBakeInertFallthrough = true;
+                } else if (window.KefinTweaksScriptsPreloaded) {
                     console.log('[KefinTweaks Installer] KefinTweaks-injector attached; non-admin skipping live injector.js');
+                    try {
+                        await fillMissingBakedAssets(config);
+                    } catch (e) {
+                        console.warn('[KefinTweaks Installer] Non-admin bake gap fill failed:', e);
+                    }
                     return;
+                } else {
+                    console.warn(
+                        '[KefinTweaks Installer] Bake attached but scripts not preloaded; non-admin falling through to live injector.js'
+                    );
+                    attachedBakeInertFallthrough = true;
                 }
-                console.log('[KefinTweaks Installer] KefinTweaks-injector attached; admin tip sync without live inject');
-                await handleAdminAttachedBakeTipSync(config);
+            }
+
+            // Inert attached bake: skip ensure (would rebuild from possibly-bad user root) — live inject only
+            if (attachedBakeInertFallthrough) {
+                await loadInjectorFromRoot(root);
+                return;
+            }
+
+            // Releases before v0.5.0 have no kefinTweaks-loader.js. Load that tag's injector.js directly.
+            if (rootPredatesKefinLoader(root)) {
+                console.log('[KefinTweaks Installer] Pin predates kefinTweaks-loader.js; loading injector.js');
+                await loadInjectorFromRoot(root);
+                await runPinnedVersionUpdateCheck(config);
                 return;
             }
 
@@ -2475,11 +3404,13 @@ main.MuiBox-root .customPage.libraryPage:not(.noSecondaryNavPage)[data-kefin-cus
                         }));
                     } catch (e) { /* ignore */ }
                     console.log('[KefinTweaks Installer] Applied KefinTweaks-injector assets after auto-create');
+                    await runPinnedVersionUpdateCheck(config);
                     // Tip advance inside ensure may have scheduled reload; never also load tip injector.js
                     if (window.__kefinTipReloadScheduled) return;
                     return;
                 }
                 console.log('[KefinTweaks Installer] KefinTweaks-injector not available (' + (ensured.reason || 'unknown') + '); loading injector.js');
+                await runPinnedVersionUpdateCheck(config);
             } else {
                 console.log('[KefinTweaks Installer] KefinTweaks-injector not on page (non-admin); loading injector.js');
             }

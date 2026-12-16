@@ -1013,29 +1013,77 @@
         return keyed.sort((a, b) => b.key - a.key).map((k) => k.item);
     }
 
-    function postProcessItemsByQuery(sectionConfig, queryResults) {
-        let processed = [];
-        const lists = [];
-        for (let i = 0; i < queryResults.length; i++) {
-            const queryConfig = sectionConfig.queries[i];
-            const queryResult = queryResults[i];
-            const items = queryResult?.Items || queryResult || [];
-            lists.push(postProcessItems(queryConfig, items));
+    function itemsFromQueryPayload(queryResult) {
+        if (!queryResult) return [];
+        if (Array.isArray(queryResult)) return queryResult;
+        if (Array.isArray(queryResult.Items)) return queryResult.Items;
+        return [];
+    }
+
+    function mergedSectionItemLimit(sectionConfig) {
+        const itemLimit = Number(sectionConfig?.itemLimit);
+        if (itemLimit > 0) return itemLimit;
+        const total = (sectionConfig?.queries || []).reduce((acc, query) => {
+            const limit = Number(query?.queryOptions?.Limit);
+            return acc + (limit > 0 ? limit : 0);
+        }, 0);
+        return total > 0 ? total : 0;
+    }
+
+    function applyMergedSectionRules(sectionConfig, items) {
+        let processed = Array.isArray(items) ? items : [];
+
+        if (sectionConfig.flattenSeries === true) {
+            processed = flattenSeriesEpisodes(processed);
         }
-        processed = isLatestOnlyRow(sectionConfig) && lists.length > 1
-            ? mergeLatestByArrival(lists)
-            : lists.flat();
+
+        if (sectionConfig.type === 'series-episodes' && Array.isArray(processed)) {
+            processed = [...processed].sort((a, b) => (a.IndexNumber || 0) - (b.IndexNumber || 0));
+        }
 
         if (sectionConfig.id === 'continueWatchingAndNextUp') {
-            // Get the movies from the items, and the rest as the episodes, then use mergeNextUpAndContinueWatching to merge them
             const movies = processed.filter((item) => item.Type === 'Movie');
             const episodes = processed.filter((item) => item.Type !== 'Movie');
             processed = mergeNextUpAndContinueWatching(episodes, movies);
         }
 
-        // Each query above was post-processed with its own config, which carries
-        // no minimum; the section's minimum applies to the merged row.
-        return enforceMinimumItems(sectionConfig, processed);
+        if (sectionConfig.id === 'upcoming') {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            processed = processed.filter((item) => {
+                if (!item.PremiereDate || item.LocationType !== 'Virtual') return false;
+                const premiereDate = new Date(item.PremiereDate);
+                premiereDate.setHours(0, 0, 0, 0);
+                return premiereDate >= today;
+            });
+        }
+
+        if (
+            sectionConfig.id === 'recentlyReleased.movies' ||
+            sectionConfig.id === 'upcoming' ||
+            sectionConfig.id === 'recentlyReleased.episodes'
+        ) {
+            processed.forEach((item) => {
+                if (item.PremiereDate) {
+                    item.CustomFooterText = formatAirDate(item.PremiereDate);
+                }
+            });
+        }
+
+        const sortBy = sectionConfig.sortBy != null ? String(sectionConfig.sortBy).trim() : '';
+        const limit = mergedSectionItemLimit(sectionConfig);
+        if (sortBy) {
+            if (sortBy.toLowerCase() === 'random' && limit > 0 && sectionConfig.limitBeforeSort === true) {
+                processed = processed.slice(0, limit);
+            }
+            processed = sortItems(processed, sortBy, sectionConfig.sortOrder || 'Ascending');
+        }
+
+        if (limit > 0) {
+            processed = processed.slice(0, limit);
+        }
+
+        return deduplicateItems(processed);
     }
 
     /* Series poster ratios, by series id, for cards that show their series'
@@ -1074,7 +1122,38 @@
         return itemsData;
     }
 
-    function postProcessItems(sectionConfig, itemsData) {
+    function postProcessItemsByQuery(sectionConfig, queryResults) {
+        let processed = [];
+        const queries = sectionConfig?.queries || [];
+        const lists = Array.isArray(queryResults) ? queryResults : [];
+        const perQuery = [];
+        for (let i = 0; i < lists.length; i++) {
+            const query = queries[i];
+            const items = itemsFromQueryPayload(lists[i]);
+            if (!query) {
+                perQuery.push(items);
+                continue;
+            }
+            perQuery.push(postProcessItems({ queries: [query] }, items, { scope: 'query' }));
+        }
+        // FORK: a row of several /Items/Latest queries is interleaved newest first (see mergeLatestByArrival).
+        processed = isLatestOnlyRow(sectionConfig) && perQuery.length > 1
+            ? mergeLatestByArrival(perQuery)
+            : perQuery.flat();
+
+        const sortAndLimitOptions = {
+            sortBy: sectionConfig.sortBy,
+            sortOrder: sectionConfig.sortOrder,
+            limit: mergedSectionItemLimit(sectionConfig),
+            limitBeforeSort: sectionConfig.limitBeforeSort,
+            handleAllSortingOptions: true
+        };
+
+        return postProcessItems(sectionConfig, processed, sortAndLimitOptions);
+    }
+
+    function postProcessItems(sectionConfig, itemsData, options = {}) {
+        const { sortBy, sortOrder, limit, limitBeforeSort, handleAllSortingOptions } = options;
         let processed = itemsData?.Items || itemsData || [];
 
         //Check if imageTypes is used in the query to ensure only items with these image types are included
@@ -1156,20 +1235,7 @@
          * marked airs-before S1E25.
          */
 
-        /*         if (sectionConfig.id === 'popularTVNetworks') {
-            // Sort items randomly
-            processed = shuffle(processed);
-        } */
-
-        if (sectionConfig.id === 'continueWatchingAndNextUp') {
-            // Get the movies from the items, and the rest as the episodes, then use mergeNextUpAndContinueWatching to merge them
-            const movies = processed.filter((item) => item.Type === 'Movie');
-            const episodes = processed.filter((item) => item.Type !== 'Movie');
-            processed = mergeNextUpAndContinueWatching(episodes, movies);
-        }
-
         if (sectionConfig.id === 'upcoming') {
-            // Remove items which aired before today
             const today = new Date();
             today.setHours(0, 0, 0, 0);
             processed = processed.filter((item) => {
@@ -1180,7 +1246,6 @@
             });
         }
 
-        // Add Custom Secondary Text for Recently Released Movies
         if (
             sectionConfig.id === 'recentlyReleased.movies' ||
             sectionConfig.id === 'upcoming' ||
@@ -1193,65 +1258,25 @@
             });
         }
 
-        // Sort items by UserData.PlayedPercentage if PlayedPercentage is set as the SortBy
-        if (sectionConfig.queries?.[0]?.queryOptions?.SortBy === 'PlayedPercentage') {
-            processed = processed.sort((a, b) => {
-                const playedPercentageA = a.UserData?.PlayedPercentage || 0;
-                const playedPercentageB = b.UserData?.PlayedPercentage || 0;
-                return playedPercentageB - playedPercentageA;
-            });
-
-            // Remove any items which have no UserData.PlayedPercentage
-            processed = processed.filter((item) => item.UserData?.PlayedPercentage && item.UserData?.PlayedPercentage > 0);
-        }
-
-        // Check for SortBy ChildCount and use ChildCount to sort the items
-        // ChildCount = ChildCount + SeriesCount + EpisodeCount + AlbumCount + ArtistCount + ProgramCount + MovieCount + SongCount
-        if (sectionConfig.queries?.[0]?.queryOptions?.SortBy === 'ChildCount') {
-            processed = processed.sort((a, b) => {
-                const childCountA =
-                    (a.ChildCount || 0) +
-                    (a.SeriesCount || 0) +
-                    (a.EpisodeCount || 0) +
-                    (a.AlbumCount || 0) +
-                    (a.ArtistCount || 0) +
-                    (a.ProgramCount || 0) +
-                    (a.MovieCount || 0) +
-                    (a.SongCount || 0);
-                const childCountB =
-                    (b.ChildCount || 0) +
-                    (b.SeriesCount || 0) +
-                    (b.EpisodeCount || 0) +
-                    (b.AlbumCount || 0) +
-                    (b.ArtistCount || 0) +
-                    (b.ProgramCount || 0) +
-                    (b.MovieCount || 0) +
-                    (b.SongCount || 0);
-
-                if (sectionConfig.queries?.[0]?.queryOptions?.SortOrder === 'Descending') {
-                    return childCountB - childCountA;
-                }
-                return childCountA - childCountB;
-            });
-        }
-
-        const limit = sectionConfig.itemLimit || sectionConfig.queries?.[0]?.queryOptions?.Limit || 0;
-
-        if (sectionConfig.queries?.[0]?.queryOptions?.SortBy === 'Random' || sectionConfig.sortBy === 'Random') {
-            if (limit > 0 && sectionConfig.limitBeforeSort === true) {
-                processed = processed.slice(0, limit);
-            }
-            processed = shuffle(processed);
-        }
-
-        // Apply local limits for non-API sources
-        if (limit > 0) {
-            processed = processed.slice(0, limit);
+        if (sectionConfig.id === 'continueWatchingAndNextUp') {
+            const movies = processed.filter((item) => item.Type === 'Movie');
+            const episodes = processed.filter((item) => item.Type !== 'Movie');
+            processed = mergeNextUpAndContinueWatching(episodes, movies);
+        } else {
+            const sortAndLimitOptions = {
+                sortBy: sortBy || sectionConfig.queries?.[0]?.queryOptions?.SortBy,
+                sortOrder: sortOrder || sectionConfig.queries?.[0]?.queryOptions?.SortOrder,
+                limit: limit || Number(sectionConfig.queries?.[0]?.queryOptions?.Limit || 0),
+                handleAllSortingOptions: handleAllSortingOptions,
+                limitBeforeSort: limitBeforeSort
+            };
+    
+            processed = sortAndLimitItems(processed, sortAndLimitOptions);
         }
 
         // Deduplicate items based on ProviderIds. Look for match imdb, tmdb or tvdb ids
         //
-        // Not for series-episodes. The dedupe exists to merge the same title
+        // FORK: not for series-episodes. The dedupe exists to merge the same title
         // appearing in two libraries; one season's episode list cannot contain
         // that, and distinct episodes legitimately share provider ids. Neon
         // Genesis Evangelion's specials "Death" and "Rebirth" are separate items
@@ -1262,6 +1287,127 @@
         }
 
         return enforceMinimumItems(sectionConfig, processed);
+    }
+
+    function childCountSortValue(item) {
+        return (item?.ChildCount || 0)
+            + (item?.SeriesCount || 0)
+            + (item?.EpisodeCount || 0)
+            + (item?.AlbumCount || 0)
+            + (item?.ArtistCount || 0)
+            + (item?.ProgramCount || 0)
+            + (item?.MovieCount || 0)
+            + (item?.SongCount || 0);
+    }
+
+    const SORT_FIELD_GETTERS = {
+        Name: { get: (item) => item?.Name, type: 'string' },
+        SortName: { get: (item) => item?.SortName || item?.Name, type: 'string' },
+        DateCreated: { get: (item) => item?.DateCreated, type: 'date' },
+        PremiereDate: { get: (item) => item?.PremiereDate, type: 'date' },
+        StartDate: { get: (item) => item?.StartDate, type: 'date' },
+        DateLastContentAdded: { get: (item) => item?.DateLastContentAdded, type: 'date' },
+        DatePlayed: { get: (item) => item?.UserData?.LastPlayedDate, type: 'date' },
+        SeriesDatePlayed: { get: (item) => item?.UserData?.LastPlayedDate, type: 'date' },
+        CommunityRating: { get: (item) => item?.CommunityRating, type: 'number' },
+        CriticRating: { get: (item) => item?.CriticRating, type: 'number' },
+        ProductionYear: { get: (item) => item?.ProductionYear, type: 'number' },
+        Runtime: { get: (item) => item?.RunTimeTicks, type: 'number' },
+        PlayCount: { get: (item) => item?.UserData?.PlayCount, type: 'number' },
+        PlayedPercentage: { get: (item) => item?.UserData?.PlayedPercentage, type: 'number' },
+        ParentIndexNumber: { get: (item) => item?.ParentIndexNumber, type: 'number' },
+        IndexNumber: { get: (item) => item?.IndexNumber, type: 'number' },
+        SimilarityScore: { get: (item) => item?.SimilarityScore, type: 'number' },
+        SearchScore: { get: (item) => item?.SearchScore, type: 'number' },
+        ChildCount: { get: childCountSortValue, type: 'number' },
+        IsPlayed: { get: (item) => item?.UserData?.Played === true, type: 'boolean' },
+        IsUnplayed: { get: (item) => item?.UserData?.Played !== true, type: 'boolean' },
+        IsFolder: { get: (item) => item?.IsFolder === true, type: 'boolean' }
+    };
+
+    function isMissingSortValue(value, type) {
+        if (value == null || value === '') return true;
+        if (type === 'number' && !Number.isFinite(Number(value))) return true;
+        if (type === 'date' && Number.isNaN(new Date(value).getTime())) return true;
+        return false;
+    }
+
+    function compareSortValues(aVal, bVal, type, descending) {
+        const aMissing = isMissingSortValue(aVal, type);
+        const bMissing = isMissingSortValue(bVal, type);
+        if (aMissing && bMissing) return 0;
+        if (aMissing) return 1;
+        if (bMissing) return -1;
+        let cmp = 0;
+        if (type === 'string') {
+            cmp = String(aVal).localeCompare(String(bVal), undefined, { sensitivity: 'base' });
+        } else if (type === 'boolean') {
+            cmp = (aVal ? 1 : 0) - (bVal ? 1 : 0);
+        } else if (type === 'date') {
+            cmp = new Date(aVal).getTime() - new Date(bVal).getTime();
+        } else {
+            cmp = Number(aVal) - Number(bVal);
+        }
+        return descending ? -cmp : cmp;
+    }
+
+    function sortByFieldGetter(items, sortBy, order) {
+        const field = SORT_FIELD_GETTERS[sortBy];
+        if (!field) return items;
+        const descending = order === 'Descending';
+        return [...items].sort((a, b) => compareSortValues(field.get(a), field.get(b), field.type, descending));
+    }
+
+    function sortAndLimitItems(items, options = { handleAllSortingOptions: false }) {
+        const { sortBy, sortOrder, limit, limitBeforeSort, handleAllSortingOptions } = options;
+        const order = sortOrder || 'Ascending';
+        let processed = items;
+
+        if (limit > 0 && limitBeforeSort === true) {
+            processed = processed.slice(0, limit);
+        }
+
+        if (handleAllSortingOptions === true) {
+            const field = sortBy != null ? String(sortBy).trim() : '';
+            if (!field || field === 'Default') {
+                // Leave concatenated order.
+            } else if (field === 'Random') {
+                processed = shuffle(processed);
+            } else if (field === 'PlayedPercentage') {
+                processed = processed.filter((item) => item.UserData?.PlayedPercentage && item.UserData?.PlayedPercentage > 0);
+                processed = sortByFieldGetter(processed, field, order);
+            } else {
+                processed = sortByFieldGetter(processed, field, order);
+            }
+        } else if (sortBy === 'PlayedPercentage') {
+            processed = processed.sort((a, b) => {
+                const playedPercentageA = a.UserData?.PlayedPercentage || 0;
+                const playedPercentageB = b.UserData?.PlayedPercentage || 0;
+                if (order === 'Descending') {
+                    return playedPercentageB - playedPercentageA;
+                }
+                return playedPercentageA - playedPercentageB;
+            });
+            processed = processed.filter((item) => item.UserData?.PlayedPercentage && item.UserData?.PlayedPercentage > 0);
+        } else if (sortBy === 'ChildCount') {
+            processed = processed.sort((a, b) => {
+                const childCountA = childCountSortValue(a);
+                const childCountB = childCountSortValue(b);
+                if (order === 'Descending') {
+                    return childCountB - childCountA;
+                }
+                return childCountA - childCountB;
+            });
+        } else if (sortBy === 'Random') {
+            processed = shuffle(processed);
+        }
+
+        // Apply local limits for non-API sources
+        if (limit > 0) {
+            processed = processed.slice(0, limit);
+        }
+
+        return processed;
     }
 
     /* A section's Minimum Items, applied where its items are final.
@@ -1526,11 +1672,7 @@
                     const allData = await Promise.all(
                         results.map((r) => r._refreshPromise || Promise.resolve(r.data)),
                     );
-                    const itemsByFreshQuery = [];
-                    allData.forEach((data) => {
-                        if (data?.Items) itemsByFreshQuery.push(data.Items);
-                        else if (Array.isArray(data)) itemsByFreshQuery.push(data);
-                    });
+                    const itemsByFreshQuery = allData.map((data) => itemsFromQueryPayload(data));
                     return postProcessItemsByQuery(sectionConfig, itemsByFreshQuery);
                 }
 
@@ -1645,12 +1787,10 @@
         let finalResult;
         if (results.length > 1) {
             finalResult = ApiHelper.mergeMultiQueryResults(results, sectionConfig);
-            // Extract items from merged result. The section's own processing --
-            // its limit above all -- applies to the merged row here as on the
-            // first render; without it a refreshed two-library Latest row came
-            // back with both libraries' cards, 32 where it had shown 16.
-            const items = finalResult.result?.data?.Items || finalResult.result?.data || [];
-            return postProcessItems(sectionConfig, items);
+            const settled = typeof finalResult.result?.ensureData === 'function'
+                ? await finalResult.result.ensureData()
+                : finalResult.result?.data;
+            return settled?.Items || [];
         } else if (results.length === 1) {
             // Single query result
             const data = results[0].data || results[0];
@@ -2280,6 +2420,15 @@
     }
 
     function attachSectionControlButtons(sectionConfig, sectionElement, cachedItems) {
+        if (sectionConfig?.id) {
+            window.KefinHomeScreenSectionRuntime?.register?.({
+                sectionId: sectionConfig.id,
+                element: sectionElement,
+                effectiveConfig: sectionConfig,
+                cachedItems: cachedItems || null,
+            });
+        }
+
         const titleContainer =
             sectionElement.querySelector('.sectionTitleContainer') || sectionElement.querySelector('.spotlight-section-title-container');
         if (!titleContainer) return null;
@@ -3192,6 +3341,8 @@
         invalidateScrollerMetrics: invalidateScrollerMetrics,
         getItemMaterialIcon: getItemMaterialIcon,
         createLibraryButtonElement: createLibraryButtonElement,
+        createListItemCard: createListItemCard,
+        createListItemContainer: createListItemContainer,
         /**
          * Main entry point function to build a Jellyfin card
          * @param {Object} item - The Jellyfin item object
@@ -3209,8 +3360,9 @@
             customFooterText = null,
             useParentCard = false,
             borderStyle = null,
+            cardDisplay = null,
         ) {
-            return createCardElement(item, overflowCard, cardFormat, customFooterText, useParentCard, borderStyle);
+            return createCardElement(item, overflowCard, cardFormat, customFooterText, useParentCard, borderStyle, null, cardDisplay);
         },
 
         /** Push-register lazy images under an attached root (parallel native path). */
@@ -4541,7 +4693,8 @@
         customFooterText = null,
         useParentCard = false,
         borderStyle = null,
-        cardImageParams = null
+        cardImageParams = null,
+        cardDisplay = null
     ) {
         cardFormat = cardFormat?.toLowerCase() || null;
         if (cardFormat === 'button') {
@@ -4682,7 +4835,9 @@
 
         // Card box container
         const cardBox = document.createElement('div');
-        cardBox.className = `cardBox cardBox-bottompadded ${cardFormat === "button" ? "emby-button emby-button-foreground raised" : ""}`;
+        cardBox.className = cardDisplay && cardDisplay.visualCardBox === true
+            ? `cardBox visualCardBox ${cardFormat === "button" ? "emby-button emby-button-foreground raised" : ""}`
+            : `cardBox cardBox-bottompadded ${cardFormat === "button" ? "emby-button emby-button-foreground raised" : ""}`;
 
         // Card scalable container
         const cardScalable = document.createElement('div');
@@ -5379,6 +5534,44 @@
                 footerText.appendChild(footerBdi);
                 cardTextFragment.appendChild(footerText);
             }
+        } else if (cardDisplay && (cardDisplay.showTitle === false || cardDisplay.showYear === false)) {
+            const showTitle = cardDisplay.showTitle !== false;
+            const showYear = cardDisplay.showYear !== false;
+            const yearText = listItemYearText(item);
+            if (showTitle) {
+                const titleLink = document.createElement('a');
+                titleLink.href = cardUrl;
+                titleLink.className = 'itemAction textActionButton';
+                if (!isCustomCard) titleLink.setAttribute('data-id', itemId);
+                titleLink.setAttribute('data-serverid', serverId);
+                titleLink.setAttribute('data-type', itemType);
+                titleLink.setAttribute('data-mediatype', 'undefined');
+                titleLink.setAttribute('data-channelid', 'undefined');
+                titleLink.setAttribute('data-isfolder', itemType === 'Series' || itemType === 'MusicAlbum' || itemType === 'Folder' || itemType === 'CollectionFolder' ? 'true' : 'false');
+                titleLink.setAttribute('data-action', 'link');
+                titleLink.title = item.Name || 'Unknown';
+                titleLink.textContent = item.Name || 'Unknown';
+                const titleBdi = document.createElement('bdi');
+                titleBdi.appendChild(titleLink);
+                cardTextContainer.appendChild(titleBdi);
+                cardTextFragment.appendChild(cardTextContainer);
+            }
+            if (showYear && showTitle && yearText) {
+                const secondaryText = document.createElement('div');
+                secondaryText.className = 'cardText cardTextCentered cardText-secondary';
+                const secondaryBdi = document.createElement('bdi');
+                secondaryBdi.textContent = yearText;
+                secondaryText.appendChild(secondaryBdi);
+                cardTextFragment.appendChild(secondaryText);
+            } else if (showYear && !showTitle && yearText) {
+                const imageFooter = document.createElement('div');
+                imageFooter.className = 'innerCardFooter';
+                const yearNode = document.createElement('div');
+                yearNode.className = 'cardText cardTextCentered';
+                yearNode.textContent = yearText;
+                imageFooter.appendChild(yearNode);
+                cardImageContainer.appendChild(imageFooter);
+            }
         } else {
             // Default: Item name as primary, year as secondary
             const titleLink = document.createElement('a');
@@ -5416,24 +5609,50 @@
             } else if (itemType === 'Series' && item.EndDate && item.ProductionYear && item.EndDate.substring(0, 4) !== String(item.ProductionYear)) {
                 secondaryTextContent = item.ProductionYear + ' - ' + item.EndDate.substring(0, 4);
             } else if (item.Type === 'Program') {
-                secondaryTextContent = new Date(item.StartDate).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
+                secondaryTextContent = String(item.EpisodeTitle || '').trim();
             }
 
-            const secondaryText = document.createElement('div');
-            secondaryText.className = 'cardText cardTextCentered cardText-secondary';
-            const yearBdi = document.createElement('bdi');
-            yearBdi.textContent = secondaryTextContent || item.CustomFooterText;
-            secondaryText.appendChild(yearBdi);
-            cardTextFragment.appendChild(secondaryText);
+            if (item.Type === 'Program') {
+                if (secondaryTextContent) {
+                    const secondaryText = document.createElement('div');
+                    secondaryText.className = 'cardText cardTextCentered cardText-secondary';
+                    const episodeLink = document.createElement('a');
+                    episodeLink.href = cardUrl;
+                    episodeLink.className = 'itemAction textActionButton';
+                    if (!isCustomCard) episodeLink.setAttribute('data-id', itemId);
+                    episodeLink.setAttribute('data-serverid', serverId);
+                    episodeLink.setAttribute('data-type', itemType);
+                    episodeLink.setAttribute('data-mediatype', 'undefined');
+                    episodeLink.setAttribute('data-channelid', 'undefined');
+                    episodeLink.setAttribute(
+                        'data-isfolder',
+                        itemType === 'MusicAlbum' || itemType === 'Artist' || itemType === 'MusicArtist' || item.IsFolder ? 'true' : 'false',
+                    );
+                    episodeLink.setAttribute('data-action', 'link');
+                    episodeLink.title = secondaryTextContent;
+                    episodeLink.textContent = secondaryTextContent;
+                    const episodeBdi = document.createElement('bdi');
+                    episodeBdi.appendChild(episodeLink);
+                    secondaryText.appendChild(episodeBdi);
+                    cardTextFragment.appendChild(secondaryText);
+                }
+            } else {
+                const secondaryText = document.createElement('div');
+                secondaryText.className = 'cardText cardTextCentered cardText-secondary';
+                const yearBdi = document.createElement('bdi');
+                yearBdi.textContent = secondaryTextContent || item.CustomFooterText;
+                secondaryText.appendChild(yearBdi);
+                cardTextFragment.appendChild(secondaryText);
+            }
 
-            if (secondaryTextContent && item.CustomFooterText) {
+            if (secondaryTextContent && item.CustomFooterText && item.Type !== 'Program') {
                 const footerText = document.createElement('div');
                 footerText.className = 'cardText cardTextCentered cardText-secondary';
                 const footerBdi = document.createElement('bdi');
                 footerBdi.textContent = item.CustomFooterText;
                 footerText.appendChild(footerBdi);
                 cardTextFragment.appendChild(footerText);
-            } else if (item.Type === 'Program') {
+            } else if (item.Type === 'Program' && item.StartDate && item.EndDate) {
                 // Format the HH:mm - HH:mm based on local time
                 const timeOptions = { hour: '2-digit', minute: '2-digit', hour12: true };
                 let startTime = new Date(item.StartDate).toLocaleTimeString('en-US', timeOptions).replace('AM', 'a.m.').replace('PM', 'p.m.').toLowerCase();
@@ -5485,6 +5704,243 @@
         } */
 
         return card;
+    }
+
+    function isListModernUI() {
+        return window.KefinTweaksUtils?.isModernUI?.() === true;
+    }
+
+    function listItemIsFolder(item) {
+        if (item?.IsFolder === true) return true;
+        const itemType = item?.Type || '';
+        return itemType === 'Series' || itemType === 'Season' || itemType === 'MusicAlbum'
+            || itemType === 'CollectionFolder' || itemType === 'Folder' || itemType === 'BoxSet'
+            || itemType === 'Playlist' || itemType === 'Genre' || itemType === 'MusicArtist' || itemType === 'Person';
+    }
+
+    function listItemPrimaryImageUrl(item, modern) {
+        const id = item?.Id;
+        if (!id || typeof ApiClient === 'undefined' || !ApiClient.serverAddress) return '';
+        const tag = item.ImageTags?.Primary;
+        const size = modern ? 'fillWidth=80&fillHeight=80' : 'fillWidth=80&fillHeight=80&quality=90';
+        const params = tag ? `${size}&tag=${tag}` : size;
+        return `${ApiClient.serverAddress()}/Items/${id}/Images/Primary?${params}`;
+    }
+
+    function listItemYearText(item) {
+        const itemType = item?.Type || '';
+        if (itemType === 'Series' && item.Status === 'Continuing' && item.ProductionYear) {
+            return item.ProductionYear + ' - Present';
+        }
+        if (itemType === 'Series' && item.EndDate && item.ProductionYear && item.EndDate.substring(0, 4) !== String(item.ProductionYear)) {
+            return item.ProductionYear + ' - ' + item.EndDate.substring(0, 4);
+        }
+        return item?.ProductionYear || item?.PremiereDate?.substring(0, 4) || '';
+    }
+
+    function appendListSvg(parent, pathD, testId) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'MuiSvgIcon-root MuiSvgIcon-fontSizeMedium');
+        svg.setAttribute('focusable', 'false');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        if (testId) svg.setAttribute('data-testid', testId);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pathD);
+        svg.appendChild(path);
+        parent.appendChild(svg);
+        return svg;
+    }
+
+    function createListItemContainer() {
+        const container = document.createElement('div');
+        container.className = isListModernUI()
+            ? 'itemsContainer padded-left padded-right vertical-list MuiBox-root'
+            : 'itemsContainer padded-left padded-right vertical-list';
+        if (!isListModernUI()) container.setAttribute('is', 'emby-itemscontainer');
+        return container;
+    }
+
+    function createListItemCard(item) {
+        const modern = isListModernUI();
+        const serverId = (typeof ApiClient !== 'undefined' && ApiClient.serverId) ? ApiClient.serverId() : (item?.ServerId || '');
+        const itemId = item?.Id || '';
+        const itemType = item?.Type || 'Folder';
+        const row = document.createElement('div');
+        row.className = modern ? 'listItem listItem-border MuiBox-root' : 'listItem listItem-border';
+        row.setAttribute('data-serverid', serverId);
+        row.setAttribute('data-id', itemId);
+        row.setAttribute('data-type', itemType);
+        row.setAttribute('data-mediatype', item?.MediaType || 'Unknown');
+        row.setAttribute('data-isfolder', listItemIsFolder(item) ? 'true' : 'false');
+        if (!modern) row.setAttribute('data-action', 'link');
+
+        const imageWrap = document.createElement('div');
+        imageWrap.className = modern ? 'listItemImage itemAction MuiBox-root' : 'listItemImage itemAction lazy';
+        imageWrap.setAttribute('data-action', 'link');
+        const imageUrl = listItemPrimaryImageUrl(item, modern);
+        if (modern) {
+            const frame = document.createElement('div');
+            if (imageUrl) {
+                const img = document.createElement('img');
+                img.src = imageUrl;
+                img.alt = '';
+                img.style.position = 'absolute';
+                img.style.top = '0';
+                img.style.right = '0';
+                img.style.bottom = '0';
+                img.style.left = '0';
+                img.style.width = '100%';
+                img.style.height = '100%';
+                img.style.zIndex = '0';
+                img.style.objectFit = 'cover';
+                frame.appendChild(img);
+            }
+            imageWrap.appendChild(frame);
+        } else if (imageUrl) {
+            imageWrap.style.backgroundImage = `url("${imageUrl}")`;
+        }
+
+        if (item?.UserData?.UnplayedItemCount > 0) {
+            const indicators = document.createElement('div');
+            indicators.className = modern ? 'indicators listItemIndicators MuiBox-root' : 'indicators listItemIndicators';
+            const count = document.createElement('div');
+            count.className = modern ? 'countIndicator indicator unplayedItemCount MuiBox-root' : 'countIndicator indicator';
+            count.textContent = String(item.UserData.UnplayedItemCount);
+            indicators.appendChild(count);
+            imageWrap.appendChild(indicators);
+        }
+        row.appendChild(imageWrap);
+
+        const body = document.createElement('div');
+        body.className = modern ? 'listItemBody itemAction MuiBox-root' : 'listItemBody itemAction';
+        body.setAttribute('data-action', 'link');
+        const name = item?.Name || 'Unknown';
+        if (modern) {
+            const nameWrap = document.createElement('div');
+            nameWrap.className = 'MuiBox-root';
+            const heading = document.createElement('h3');
+            heading.className = 'primary listItemBodyText';
+            heading.style.margin = '0';
+            heading.style.fontSize = 'inherit';
+            heading.style.fontWeight = '400';
+            heading.style.lineHeight = '1.2';
+            const bdi = document.createElement('bdi');
+            bdi.textContent = name;
+            heading.appendChild(bdi);
+            nameWrap.appendChild(heading);
+            body.appendChild(nameWrap);
+        } else {
+            const text = document.createElement('div');
+            text.className = 'listItemBodyText';
+            const bdi = document.createElement('bdi');
+            bdi.textContent = name;
+            text.appendChild(bdi);
+            body.appendChild(text);
+        }
+        row.appendChild(body);
+
+        const info = document.createElement('div');
+        info.className = modern ? 'secondary listItemMediaInfo MuiBox-root' : 'secondary listItemMediaInfo';
+        if (item?.OfficialRating) {
+            const rating = document.createElement('div');
+            rating.className = modern
+                ? 'mediaInfoItem mediaInfoText mediaInfoOfficialRating MuiBox-root'
+                : 'mediaInfoItem mediaInfoText mediaInfoOfficialRating';
+            rating.textContent = item.OfficialRating;
+            info.appendChild(rating);
+        }
+        if (item?.CommunityRating) {
+            const stars = document.createElement('div');
+            stars.className = modern
+                ? 'mediaInfoItem starRatingContainer mediaInfoText MuiBox-root'
+                : 'mediaInfoItem starRatingContainer mediaInfoText';
+            if (modern) {
+                const svg = appendListSvg(stars, 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z', 'StarIcon');
+                svg.setAttribute('class', 'MuiSvgIcon-root MuiSvgIcon-fontSizeSmall');
+            } else {
+                const icon = document.createElement('span');
+                icon.className = 'material-icons starIcon star';
+                icon.setAttribute('aria-hidden', 'true');
+                stars.appendChild(icon);
+            }
+            stars.appendChild(document.createTextNode(String(Math.round(Number(item.CommunityRating) * 10) / 10)));
+            info.appendChild(stars);
+        }
+        if (info.childNodes.length) row.appendChild(info);
+
+        const buttons = document.createElement('div');
+        buttons.className = modern ? 'listViewUserDataButtons MuiBox-root' : 'listViewUserDataButtons';
+        const played = item?.UserData?.Played === true;
+        const favorite = item?.UserData?.IsFavorite === true;
+        if (modern) {
+            const playedBtn = document.createElement('button');
+            playedBtn.type = 'button';
+            playedBtn.tabIndex = 0;
+            playedBtn.className = 'MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall listItemButton';
+            playedBtn.setAttribute('data-action', 'none');
+            playedBtn.title = played ? 'Mark unplayed' : 'Mark played';
+            appendListSvg(playedBtn, 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z', 'CheckIcon');
+            const favBtn = document.createElement('button');
+            favBtn.type = 'button';
+            favBtn.tabIndex = 0;
+            favBtn.className = 'MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeSmall listItemButton';
+            favBtn.setAttribute('data-action', 'none');
+            favBtn.title = favorite ? 'Remove from favorites' : 'Add to favorites';
+            appendListSvg(favBtn, 'm12 21.35-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z', 'FavoriteIcon');
+            const moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.tabIndex = 0;
+            moreBtn.className = 'MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium paper-icon-button-light listItemButton itemAction';
+            moreBtn.setAttribute('data-action', 'menu');
+            moreBtn.title = 'More';
+            appendListSvg(moreBtn, 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2m0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2', 'MoreVertIcon');
+            buttons.appendChild(playedBtn);
+            buttons.appendChild(favBtn);
+            buttons.appendChild(moreBtn);
+        } else {
+            const playedBtn = document.createElement('button', { is: 'emby-playstatebutton' });
+            playedBtn.type = 'button';
+            playedBtn.className = 'listItemButton paper-icon-button-light emby-button';
+            playedBtn.setAttribute('data-id', itemId);
+            playedBtn.setAttribute('data-serverid', serverId);
+            playedBtn.setAttribute('data-itemtype', itemType);
+            playedBtn.setAttribute('data-played', played ? 'true' : 'false');
+            playedBtn.title = played ? 'Mark unplayed' : 'Mark played';
+            const playedIcon = document.createElement('span');
+            playedIcon.className = played ? 'material-icons check playstatebutton-icon-played' : 'material-icons check playstatebutton-icon-unplayed';
+            playedIcon.setAttribute('aria-hidden', 'true');
+            playedBtn.appendChild(playedIcon);
+
+            const favBtn = document.createElement('button', { is: 'emby-ratingbutton' });
+            favBtn.type = 'button';
+            favBtn.className = 'listItemButton paper-icon-button-light emby-button';
+            favBtn.setAttribute('data-id', itemId);
+            favBtn.setAttribute('data-serverid', serverId);
+            favBtn.setAttribute('data-itemtype', itemType);
+            favBtn.setAttribute('data-likes', '');
+            favBtn.setAttribute('data-isfavorite', favorite ? 'true' : 'false');
+            favBtn.title = favorite ? 'Remove from favorites' : 'Add to favorites';
+            const favIcon = document.createElement('span');
+            favIcon.className = 'material-icons favorite';
+            favIcon.setAttribute('aria-hidden', 'true');
+            favBtn.appendChild(favIcon);
+
+            const moreBtn = document.createElement('button', { is: 'paper-icon-button-light' });
+            moreBtn.className = 'listItemButton itemAction paper-icon-button-light';
+            moreBtn.setAttribute('data-action', 'menu');
+            moreBtn.title = 'More';
+            const moreIcon = document.createElement('span');
+            moreIcon.className = 'material-icons more_vert';
+            moreIcon.setAttribute('aria-hidden', 'true');
+            moreBtn.appendChild(moreIcon);
+
+            buttons.appendChild(playedBtn);
+            buttons.appendChild(favBtn);
+            buttons.appendChild(moreBtn);
+        }
+        row.appendChild(buttons);
+        return row;
     }
 
     /**
@@ -5604,9 +6060,10 @@
         useParentCard = false,
         borderStyle = null,
         cardImageParams = null,
+        cardDisplay = null,
     ) {
         if (isTvLayout()) {
-            return buildTvCardElement(item, overflowCard, cardFormat, customFooterText, useParentCard, borderStyle);
+            return buildTvCardElement(item, overflowCard, cardFormat, customFooterText, useParentCard, borderStyle, cardDisplay);
         }
         return createJellyfinCardElement(
             item,
@@ -5616,6 +6073,7 @@
             useParentCard,
             borderStyle,
             cardImageParams,
+            cardDisplay,
         );
     }
 
@@ -5713,6 +6171,7 @@
         customFooterText = null,
         useParentCard = false,
         borderStyle = null,
+        cardDisplay = null,
     ) {
         const normalizedFormat = (cardFormat || '').toLowerCase() || null;
         if (normalizedFormat === 'button') {
@@ -5731,6 +6190,8 @@
             customFooterText,
             useParentCard,
             borderStyle,
+            null,
+            cardDisplay,
         );
         return convertDesktopCardToTvButton(desktopCard, item);
     }

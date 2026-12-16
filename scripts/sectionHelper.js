@@ -8,6 +8,24 @@
     const ERR = (...args) => console.error('[KefinTweaks SectionHelper]', ...args);
 
     const ApiHelper = window.apiHelper || window.ApiHelper;
+
+    function isSortDirectionValue(value) {
+        const v = value == null ? '' : String(value).trim();
+        return v === 'Ascending' || v === 'Descending';
+    }
+
+    /** Legacy sortOrder was the field; sortOrder is now Ascending/Descending only. */
+    function normalizeInstanceSort(instanceConfig) {
+        const sortBy = instanceConfig?.sortBy == null ? '' : String(instanceConfig.sortBy).trim();
+        const order = instanceConfig?.sortOrder == null ? '' : String(instanceConfig.sortOrder).trim();
+        const legacyDirection = instanceConfig?.sortOrderDirection == null
+            ? ''
+            : String(instanceConfig.sortOrderDirection).trim();
+        const out = { sortBy, sortOrder: isSortDirectionValue(order) ? order : '' };
+        if (order && !isSortDirectionValue(order) && !out.sortBy) out.sortBy = order;
+        if (isSortDirectionValue(legacyDirection)) out.sortOrder = legacyDirection;
+        return out;
+    }
     const Config = () => window.KefinHomeConfig2 || window.KefinHomeScreen?.getConfig?.() || {};
 
     const discoveryState = {
@@ -438,6 +456,19 @@
             return sortItemsByConfiguredIds(cfg, postProcessedItems);
         };
 
+        const itemsFromMerged = (raw) => {
+            if (Array.isArray(raw?.Items)) return raw.Items;
+            if (Array.isArray(raw)) return raw;
+            return [];
+        };
+
+        // FORK: the merged path skips postProcess, so excluded genres are dropped here too.
+        const finishMerged = (items) => {
+            const kept = excludedTitleIds ? dropExcludedTitles(items, excludedTitleIds) : items;
+            const filtered = applyExcludeItemIdFilter(sectionConfig, kept);
+            return sortItemsByConfiguredIds(sectionConfig, filtered);
+        };
+
         // postProcess is synchronous and applySmartFilter is not, so the filter
         // wraps every path data leaves by rather than joining postProcess. A
         // filter that skips the section (null) becomes an empty row, which the
@@ -519,19 +550,19 @@
                             result.refreshPromise = Promise.all(
                                 results.map((r) => r._refreshPromise || Promise.resolve(r.data))
                             ).then((allData) => {
-                                const itemsByFreshQuery = [];
-                                allData.forEach((data) => {
-                                    if (data?.Items) itemsByFreshQuery.push(data.Items);
-                                    else if (Array.isArray(data)) itemsByFreshQuery.push(data);
+                                const itemsByFreshQuery = allData.map((data) => {
+                                    if (Array.isArray(data?.Items)) return data.Items;
+                                    if (Array.isArray(data)) return data;
+                                    return [];
                                 });
                                 const mergedFresh = window.cardBuilder?.postProcessItemsByQuery
                                     ? window.cardBuilder.postProcessItemsByQuery(sectionConfig, itemsByFreshQuery)
                                     : itemsByFreshQuery.flat();
-                                return finish(postProcess(sectionConfig, mergedFresh));
+                                return finish(finishMerged(mergedFresh));
                             });
                         }
 
-                        return finish(postProcess(sectionConfig, raw));
+                        return finish(finishMerged(itemsFromMerged(raw)));
                     }
 
                     const queryResult = results[0];
@@ -713,7 +744,21 @@
             return `#/tv.html?collectionType=tvshows&tab=4&serverId=${ApiClient.serverId()}`;
         }
 
+
+
         if (id === 'upcoming' || id === 'recentlyReleased.episodes') {
+            const isJellyfin12 = await window.KefinTweaks.getJellyfinMajorVersion();
+
+            if (isJellyfin12) {
+                const libraries = await window.dataHelper.getLibraries();
+                const tvLibraries = libraries.filter(library => library.CollectionType === 'tvshows');
+                if (tvLibraries.length > 1) {
+                    return null;
+                }
+                const parentId = tvLibraries[0].Id;
+                return `#/tv?topParentId=${parentId}&collectionType=tvshows&tab=2&serverId=${ApiClient.serverId()}`;
+            }
+
             return `#/tv.html?collectionType=tvshows&tab=2&serverId=${ApiClient.serverId()}`;
         }
 
@@ -777,7 +822,8 @@
 
             // Check for ParentId
             if (queryOptions.ParentId) {
-                if (sectionConfig.discoveryType === 'Collection' || sectionConfig.discoveryType === 'Playlist') {
+                const detailsParentTypes = ['Collection', 'Playlist'];
+                if (sectionConfig.discoveryType === 'Collection' || sectionConfig.discoveryType === 'Playlist' || detailsParentTypes.includes(activeQuery._parentItemType)) {
                     return `#/details?id=${queryOptions.ParentId}&serverId=${serverId}`;
                 }
 
@@ -1410,8 +1456,9 @@
             };
 
         if (!hasTemplateQueries) {
-            if (instanceConfig.sortOrder) queryOptions.SortBy = instanceConfig.sortOrder;
-            if (instanceConfig.sortOrderDirection) queryOptions.SortOrder = instanceConfig.sortOrderDirection;
+            const sort = normalizeInstanceSort(instanceConfig);
+            if (sort.sortBy) queryOptions.SortBy = sort.sortBy;
+            if (sort.sortOrder) queryOptions.SortOrder = sort.sortOrder;
         } else if (!queryOptions.IncludeItemTypes?.length) {
             queryOptions.IncludeItemTypes = contentTypes;
         }
