@@ -81,6 +81,17 @@
 .characterSplitPart > .cardScalable {
   border: 2px solid transparent;
 }
+
+/* The picture fills the border's inner curve. Jellyfish rounds the card
+ * (.cardScalable) and every layer inside it (picture, placeholder, overlay)
+ * to the same --rounded-cards, but these cards carry a 2px border, whose
+ * inner edge curves 2px tighter; so a dark wedge showed between the outline
+ * and the picture at each corner (his screenshot 2026-12-15: "The corners of
+ * cards arent the same radius as their outlines"; measured 20px picture in an
+ * 18px opening). */
+:is(.cardBox-bottompadded.cardBox, .characterSplitPart) > .cardScalable :is(.cardPadder, .cardImageContainer, .blurhash-canvas, .cardContent, .cardOverlayContainer) {
+  border-radius: calc(var(--rounded-cards) - 2px) !important;
+}
 div.characterCard.card-hoverable.card:hover > .cardBox-bottompadded.cardBox > .cardScalable,
 .characterSplitPart.card-hoverable:hover > .cardScalable {
   border: 2px solid var(--primary-accent-color) !important;
@@ -454,21 +465,11 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
  * A shadow on the icon itself, both kinds: icon-font spans (KefinTweaks'
  * cards, the watchlist button) and React's SVG icons (library grids). The
  * overlay sits at opacity 0 until hovered, so the filter is only drawn then.
- * Kept soft (his word 2026-12-15, "go back to the orinal"); a dark fade
- * along the bottom and wider, darker shadows were tried and not liked. */
+ * The original soft shadow with a thin black outline under it (four 1px
+ * unblurred shadows), his ask 2026-12-15. Tried and not liked: a dark fade
+ * along the bottom, wider and darker shadows, and misc.css's hover blur. */
 .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
-}
-
-/* The hovered card's picture is blurred under its buttons, more while a
- * button itself is hovered: from n00bcodr's misc.css (Jellyfish's author's
- * personal extras, which our skin options do not load), asked for 2026-12-15:
- * "lets try the hover blur that jellyfish had in misc". */
-.cardOverlayContainer:has(.cardOverlayButton:hover) {
-  backdrop-filter: blur(5px) !important;
-}
-.cardOverlayContainer:hover {
-  backdrop-filter: blur(2px) !important;
+  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
 }
 
 /* A 4:3 picture on an item page fits in the page.
