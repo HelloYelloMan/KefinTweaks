@@ -502,11 +502,32 @@
             return;
         }
     
+        // FORK: in the modern layout, the hidden legacy tab bar's active mark
+        // follows the URL's tab -- the button it names, or none. Media Bar
+        // Enhanced tells Home's first tab by `.emby-tab-button-active` having
+        // data-index 0, and in this layout nothing moved that mark off Home,
+        // which has no button at all for Custom Tabs' tabs: the media bar stood
+        // over Calendar, Requests, Seerr and Vault TV (#/home?tab=2..5, his
+        // report 2026-12-16). Only the class moves: no tab content, no events.
+        function markHiddenTab() {
+            const tab = getCurrentTabFromUrl() ?? 0;
+            // [data-index]: the home category rail's buttons share the class.
+            document.querySelectorAll('.headerTabs .emby-tab-button[data-index]').forEach(button => {
+                const on = button.getAttribute('data-index') === String(tab);
+                if (button.classList.contains('emby-tab-button-active') !== on) {
+                    button.classList.toggle('emby-tab-button-active', on);
+                }
+            });
+        }
+
         // Register onViewPage handler to sync active tab state
         window.KefinTweaksUtils.onViewPage((view, element, hash) => {
             // Jellyfin 12's modern layout keeps the legacy header (and its tabs)
             // mounted but hidden, and drives its own tabs from the URL.
-            if (window.KefinTweaksUtils.isModernUI?.()) return;
+            if (window.KefinTweaksUtils.isModernUI?.()) {
+                markHiddenTab();
+                return;
+            }
             LOG('onViewPage handler triggered for view:', view);
             addClickListeners();
             // Get selected tab from hash
