@@ -1,6 +1,6 @@
 # Episode grid: a global skin option that works
 
-Started 2026-12-16.
+Started 2026-12-16. **Done 2026-12-16.**
 
 Goal: a KefinTweaks global optional include that lays a season's episodes out as a grid of cards, on any skin.
 
@@ -10,4 +10,4 @@ His ask, 2026-12-16, with a Cowboy Bebop screenshot of CTalvio's Ultrachromic ep
 - [x] Write skins/optional/global/episodeGrid.css: thumbnail at its own aspect ratio with every corner rounded, the buttons right-aligned straight under the text, columns by width
 - [x] Add it to globalOptionalIncludes in scripts/skinConfig.js
 - [x] Vault Tweaks Poster Aspect writes par-NNN on list images too (listview chunk 6940), so the thumbnail can take the episode's own ratio
-- [ ] Commit, dry-run and deploy (KefinTweaks deploy; Vault Tweaks publish restarts Jellyfin once)
+- [x] Commit, dry-run and deploy (KefinTweaks deploy; Vault Tweaks publish restarts Jellyfin once), 2026-12-16
