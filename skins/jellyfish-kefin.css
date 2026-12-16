@@ -506,13 +506,16 @@ html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer but
  * stretched picture during the grow and redrawn at the end, a visible snap
  * (his report 2026-12-15). The button is transparent, so scaling the icon
  * inside it looks the same, and the filter on the unscaled button then draws
- * a steady one-pixel outline and shadow every frame. */
+ * a steady one-pixel outline and shadow every frame. It shrinks back over
+ * the same .2s too (his ask 2026-12-15; jellyfin-web animates only the grow). */
 html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary:hover {
   transform: none !important;
 }
+html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary > * {
+  transition: transform .2s;
+}
 html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary:hover > * {
   transform: scale(1.4);
-  transition: transform .2s;
 }
 
 /* A 4:3 picture on an item page fits in the page.
