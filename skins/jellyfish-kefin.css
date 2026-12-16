@@ -518,6 +518,46 @@ html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .
   transform: scale(1.4);
 }
 
+/* Episode Grid (global option): the thumbnail's play button as a card's.
+ * Jellyfish styles a list row's play button for its ~41px thumbnail: a 36px
+ * filled accent square, the icon 22px in the text colour, the whole button
+ * growing 1.1x. On the grid's full-width cards it looked like nothing else on
+ * the page. As the card play button above: transparent, the icon in the
+ * accent colour at the card's 32px, the same outline and soft shadow, and the
+ * icon (not the button) growing 1.4x over .2s both ways. Jellyfish's dim of
+ * the picture on hover is kept; it is the card overlay's tint. */
+html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton {
+  background: transparent !important;
+  color: var(--primary-accent-color) !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: inherit !important;
+  transform: none !important;
+}
+html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon {
+  font-size: 2.17em;
+  padding: 0;
+  transition: transform .2s;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+  --icon-outline: 2px;
+  -webkit-text-stroke: var(--icon-outline) rgb(from currentColor 64 64 64);
+  paint-order: stroke fill;
+}
+@media (min-resolution: 1.5dppx) {
+  html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon { --icon-outline: 1.34px; }
+}
+@media (min-resolution: 2dppx) {
+  html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon { --icon-outline: 1px; }
+}
+html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton:hover > .listItemImageButton-icon {
+  transform: scale(1.4);
+}
+html:has(link[href*="global/episodeGrid.css"]):has(link[data-vt-css="features/lucideIcons.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton {
+  filter: url(#vt-lucide-outline) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+}
+
 /* A 4:3 picture on an item page fits in the page.
  *
  * Jellyfish reserves room under the picture by its shape (theme.css,
