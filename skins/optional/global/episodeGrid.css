@@ -114,13 +114,40 @@
 /* The overview: full width under them, cut to three lines with an ellipsis
  * (his ask, 2026-12-16: "only shows a few lines"); the episode's own page has
  * the whole text. -webkit-box is what line-clamp needs in Chromium and Gecko
- * alike, and it counts lines across the overview's paragraphs. */
+ * alike, and it counts lines across the overview's paragraphs.
+ *
+ * jellyfin-web renders the overview twice and shows one by width: above 50em
+ * .listItem-overview (in the text block), below it .listItem-bottomoverview
+ * (under the card), each hidden by a display:none!important media rule. The
+ * clamp's display must stay inside the same widths, or it un-hides the other
+ * copy: on a phone both showed, the clamped one above the full one
+ * (2026-12-16). `not all and` keeps exactly 50em hidden for both, as there. */
 #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItem-overview {
   grid-row: 4;
   height: auto !important;
   max-height: none !important;
   margin-top: .35em;
-  display: -webkit-box !important;
+}
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-bottomoverview {
+  height: auto !important;
+  max-height: none !important;
+  /* A flex item of the card's column: overflow: hidden lets flex shrink it
+   * below its three lines (45px of 53 on a phone, the third cut in half). */
+  flex-shrink: 0;
+  margin: .35em 0 0;
+  padding-inline: .25em;
+}
+@media not all and (max-width: 50em) {
+  #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItem-overview {
+    display: -webkit-box !important;
+  }
+}
+@media not all and (min-width: 50em) {
+  #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-bottomoverview {
+    display: -webkit-box !important;
+  }
+}
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) :is(.listItem-overview, .listItem-bottomoverview) {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
@@ -128,10 +155,10 @@
 }
 /* The overview is paragraphs: no browser margin above the first or below
  * the last, which opened a gap under the runtime line. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-overview p:first-child {
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) :is(.listItem-overview, .listItem-bottomoverview) p:first-child {
   margin-top: 0;
 }
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-overview p:last-child {
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) :is(.listItem-overview, .listItem-bottomoverview) p:last-child {
   margin-bottom: 0;
 }
 
