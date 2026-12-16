@@ -1,0 +1,20 @@
+# Upstream merge, December 2026
+
+Started 2026-12-16.
+
+Goal: bring upstream KefinTweaks' work since the 2026-10-18 merge into `vault`, per docs/upstream-sync.md.
+
+His ask, 2026-12-16: "I think it's time again to update our kefin fork".
+
+Findings (2026-12-16):
+- upstream/experimental (90d3481, 2026-10-18) is already in `vault`; nothing new there. Upstream last pushed 2026-10-25.
+- upstream/main (b1328ce, 2026-10-25) is experimental plus 76 commits, 43 files, +3,952/-1,030. Notable: infinite scroll on the modern Display Mode (2ad3886, 0cd35f5; overlaps our own fix, directive 2), hamburger menu on any version in Modern mode, Series Episodes styles, missing Jellyfish optional modules, multi-query section fixes, MediaBar/MediaBar Enhanced watchlist styles, home section pref fixes, a Live TV recording-controls module.
+- origin/vault has one commit local `vault` lacks: 75fa05b (2026-11-04, cache-token probes skip files on another origin). Local `vault` has 57 commits not on origin.
+- docs/upstream-sync.md merges upstream/experimental only.
+
+- (note) Upstream moved to main on 2026-10-18 (3f67790 "Merge Experimental branch into main... finally!"); every later commit is on main, experimental has not moved since.
+- [x] #kefin Track upstream/main from now on. His words 2026-12-16: "we should switch to main and update to main then." / "I prefer to go with upstreams solutions to problems we have, except it they deviate greatly in functionality." / "You may do this, leaving the experimental branch as a backup" (origin/experimental stays where it is)
+- [ ] #kefin docs/upstream-sync.md: follow main, experimental kept as a frozen backup
+- [ ] #kefin Merge origin/vault's 75fa05b into local vault
+- [ ] #kefin Merge, resolve conflicts, adopt upstream's modern-layout infinite scroll where it covers ours
+- [ ] #kefin Verify (node --check, tests, loader entries, no conflict markers), push origin vault and mirror experimental/main, deploy
