@@ -454,11 +454,21 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
  * A shadow on the icon itself, both kinds: icon-font spans (KefinTweaks'
  * cards, the watchlist button) and React's SVG icons (library grids). The
  * overlay sits at opacity 0 until hovered, so the filter is only drawn then.
- * Wide and dark on his word (2026-12-15), after a dark fade along the card's
- * bottom was not liked and a small step up (3px/.75 + 9px/.55) was too little
- * to see: a solid edge, a dark body and a wide glow. */
+ * Kept soft (his word 2026-12-15, "go back to the orinal"); a dark fade
+ * along the bottom and wider, darker shadows were tried and not liked. */
 .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) {
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, .95)) drop-shadow(0 1px 6px rgba(0, 0, 0, .85)) drop-shadow(0 0 16px rgba(0, 0, 0, .75));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+}
+
+/* The hovered card's picture is blurred under its buttons, more while a
+ * button itself is hovered: from n00bcodr's misc.css (Jellyfish's author's
+ * personal extras, which our skin options do not load), asked for 2026-12-15:
+ * "lets try the hover blur that jellyfish had in misc". */
+.cardOverlayContainer:has(.cardOverlayButton:hover) {
+  backdrop-filter: blur(5px) !important;
+}
+.cardOverlayContainer:hover {
+  backdrop-filter: blur(2px) !important;
 }
 
 /* A 4:3 picture on an item page fits in the page.
