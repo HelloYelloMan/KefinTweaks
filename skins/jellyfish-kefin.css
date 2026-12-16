@@ -501,6 +501,19 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
 html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer button {
   filter: url(#vt-lucide-outline) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
 }
+/* The play button grows on hover (jellyfin-web: transform scale(1.4) over
+ * .2s). Scaled with its filter, the outline and shadow were drawn from a
+ * stretched picture during the grow and redrawn at the end, a visible snap
+ * (his report 2026-12-15). The button is transparent, so scaling the icon
+ * inside it looks the same, and the filter on the unscaled button then draws
+ * a steady one-pixel outline and shadow every frame. */
+html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary:hover {
+  transform: none !important;
+}
+html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary:hover > * {
+  transform: scale(1.4);
+  transition: transform .2s;
+}
 
 /* A 4:3 picture on an item page fits in the page.
  *
