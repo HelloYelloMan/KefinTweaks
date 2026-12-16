@@ -454,10 +454,11 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
  * A shadow on the icon itself, both kinds: icon-font spans (KefinTweaks'
  * cards, the watchlist button) and React's SVG icons (library grids). The
  * overlay sits at opacity 0 until hovered, so the filter is only drawn then.
- * Made wider and a little darker on his word (2026-12-15) after a dark fade
- * along the card's bottom was tried and not liked. */
+ * Wide and dark on his word (2026-12-15), after a dark fade along the card's
+ * bottom was not liked and a small step up (3px/.75 + 9px/.55) was too little
+ * to see: a solid edge, a dark body and a wide glow. */
 .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) {
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .75)) drop-shadow(0 0 9px rgba(0, 0, 0, .55));
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, .95)) drop-shadow(0 1px 6px rgba(0, 0, 0, .85)) drop-shadow(0 0 16px rgba(0, 0, 0, .75));
 }
 
 /* A 4:3 picture on an item page fits in the page.
