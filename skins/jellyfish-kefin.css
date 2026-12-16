@@ -493,12 +493,13 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
   paint-order: stroke fill;
 }
 /* With Vault Tweaks' Lucide Icons on, each icon is a mask of its Lucide
- * drawing, and CSS applies an element's filter before its mask, so the shadow
- * above was cut away with the Material glyph. It goes on the button instead
- * (not the play button, whose own pill already carries the icon). The outline
- * has no Lucide equivalent here: the drawing is a mask, not a glyph or path. */
-html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer button:not(.cardOverlayFab-primary) {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+ * drawing: CSS applies an element's filter before its mask, so the shadow
+ * above was cut away, and a mask takes no stroke. Both go on the button, which
+ * is transparent on every card button, the play button included: Vault
+ * Tweaks' #vt-lucide-outline filter (one device pixel of dark grey at the
+ * icon's alpha, as the stroke above), then the same soft shadow. */
+html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer button {
+  filter: url(#vt-lucide-outline) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
 }
 
 /* A 4:3 picture on an item page fits in the page.
