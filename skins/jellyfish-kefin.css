@@ -465,11 +465,32 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
  * A shadow on the icon itself, both kinds: icon-font spans (KefinTweaks'
  * cards, the watchlist button) and React's SVG icons (library grids). The
  * overlay sits at opacity 0 until hovered, so the filter is only drawn then.
- * The original soft shadow with a thin black outline under it (four 1px
- * unblurred shadows), his ask 2026-12-15. Tried and not liked: a dark fade
- * along the bottom, wider and darker shadows, and misc.css's hover blur. */
+ * The original soft shadow, and under it a black outline one device pixel
+ * wide at the icon's own alpha (white .76, play opaque), his ask 2026-12-15:
+ * "make it one pixel, and also ... match the opacity of the icons". A stroke
+ * drawn under the fill, half of it outside the glyph; unblurred drop-shadows
+ * stacked to near-solid black instead. Tried and not liked: a dark fade along
+ * the bottom, wider and darker shadows, misc.css's hover blur, and a 1px CSS
+ * outline of four drop-shadows ("way too obvious"). */
 .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) {
-  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+  --icon-outline: 2px;
+}
+@media (min-resolution: 1.5dppx) {
+  .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) { --icon-outline: 1.34px; }
+}
+@media (min-resolution: 2dppx) {
+  .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) { --icon-outline: 1px; }
+}
+.cardOverlayContainer button > .material-icons {
+  -webkit-text-stroke: var(--icon-outline) rgb(from currentColor 0 0 0);
+  paint-order: stroke fill;
+}
+.cardOverlayContainer button > .MuiSvgIcon-root :is(path, circle, rect, polygon) {
+  stroke: rgb(from currentColor 0 0 0);
+  stroke-width: var(--icon-outline);
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke fill;
 }
 
 /* A 4:3 picture on an item page fits in the page.
