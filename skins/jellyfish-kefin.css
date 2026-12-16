@@ -465,7 +465,7 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
  * A shadow on the icon itself, both kinds: icon-font spans (KefinTweaks'
  * cards, the watchlist button) and React's SVG icons (library grids). The
  * overlay sits at opacity 0 until hovered, so the filter is only drawn then.
- * The original soft shadow, and under it a black outline one device pixel
+ * The original soft shadow, and under it a dark grey (64,64,64) outline one device pixel
  * wide at the icon's own alpha (white .76, play opaque), his ask 2026-12-15:
  * "make it one pixel, and also ... match the opacity of the icons". A stroke
  * drawn under the fill, half of it outside the glyph; unblurred drop-shadows
@@ -483,11 +483,11 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
   .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) { --icon-outline: 1px; }
 }
 .cardOverlayContainer button > .material-icons {
-  -webkit-text-stroke: var(--icon-outline) rgb(from currentColor 0 0 0);
+  -webkit-text-stroke: var(--icon-outline) rgb(from currentColor 64 64 64);
   paint-order: stroke fill;
 }
 .cardOverlayContainer button > .MuiSvgIcon-root :is(path, circle, rect, polygon) {
-  stroke: rgb(from currentColor 0 0 0);
+  stroke: rgb(from currentColor 64 64 64);
   stroke-width: var(--icon-outline);
   vector-effect: non-scaling-stroke;
   paint-order: stroke fill;
