@@ -69,6 +69,21 @@
   overflow: hidden;
 }
 
+/* The resume bar along the bottom of the thumbnail, as on a card.
+ * jellyfin-web places .listItemProgressBar absolutely, but the item page's
+ * own .itemProgressBar { position: relative }, equal weight and loaded
+ * later, wins: the bar became a 0px flex item beside the play button, in the
+ * thumbnail's top right (Overlord, The Bloody Valkyrie, 33% watched). The
+ * skin's inset, height and rounding (Jellyfish: .5em .8em, 8px) are kept. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemImage > .listItemProgressBar {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  width: auto;
+}
+
 /* The text block's lines join the card's grid. */
 #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listItemBody {
   display: contents !important;
