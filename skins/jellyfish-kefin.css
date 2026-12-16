@@ -480,3 +480,20 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
   border-radius: inherit;
   pointer-events: none;
 }
+
+/* A 4:3 picture on an item page fits in the page.
+ *
+ * Jellyfish reserves room under the picture by its shape (theme.css,
+ * "Minimum Height for Primary Content"): 29 units under a poster, 20 under a
+ * square, 12 under a landscape one. 12 fits a 16:9 picture (10.3 units tall
+ * at Jellyfish's 18.3 wide, plus its offset), but a 4:3 one is 13.7 tall, so
+ * on an episode with a short description it hung over the row below
+ * (Robert, 2026-12-15: Pokemon Chronicles, 22. Christmas Night). Landscape
+ * pictures from 1.30 to 1.69 wide (Poster Aspect's par-130..par-169) get
+ * 15.3 units: 4:3's height plus the spare Jellyfish leaves under a poster.
+ * 16:9 and wider keep 12. In the Larger cover art option's unit when it is
+ * on (--jfk-poster-unit, set by its rules in scripts/skinManager.js), which
+ * this outranks; Jellyfish's --detail-unit otherwise. */
+.layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .backdropCard:is([class*="par-13"], [class*="par-14"], [class*="par-15"], [class*="par-16"])) .detailPagePrimaryContent {
+  min-height: calc(15.3 * var(--jfk-poster-unit, var(--detail-unit, 1vw))) !important;
+}
