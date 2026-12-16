@@ -137,6 +137,13 @@
                 enabled: false
             },
             {
+                // Ours (2026-12-16): episodes as cards, each thumbnail at its own shape,
+                // buttons at the right of the title. Replaces CTalvio's grid for us.
+                name: 'Episode Grid (thumbnail shape, buttons beside the title)',
+                url: `${getKefinTweaksRoot()}skins/optional/global/episodeGrid.css`,
+                enabled: false
+            },
+            {
                 name: '16:9 Episode Thumbnails on Season Page',
                 url: `${getKefinTweaksRoot()}skins/optional/global/episodeThumbnailSize.css`,
                 enabled: false

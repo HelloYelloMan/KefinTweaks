@@ -1,0 +1,119 @@
+/* Episode Grid: a season's episodes as a grid of cards, on any skin.
+ *
+ * Written 2026-12-16 in place of CTalvio's Ultrachromic episodes_grid.css,
+ * which forced every thumbnail to the card's width at a fixed 9.5vw height
+ * (cropping a 4:3 episode to a letterbox), rounded with an undefined
+ * --rounding (square right corners under most skins) and gave the overview a
+ * fixed height, leaving a gap above the buttons at the bottom of each card.
+ *
+ * Here:
+ *  - The thumbnail fills the card's width at its own shape: --par-ar, which
+ *    Vault Tweaks' Poster Aspect puts on list images as on cards (par-NNN from
+ *    the episode's PrimaryImageAspectRatio), else 16:9. All four corners take
+ *    the skin's card radius (--rounded-cards on Jellyfish).
+ *  - The buttons sit at the right, beside the title and runtime lines, and the
+ *    overview runs the full width under them. The text block's children join
+ *    the card's own grid (display: contents) so the buttons can sit between
+ *    them; clicks still reach the text block, events follow the DOM.
+ *  - Columns by width: as many as fit at 24rem or more, one on a phone.
+ *
+ * Only an item page's list of large-image items: a season's episodes (and a
+ * series' episode list where a skin draws one). */
+
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) {
+  --kt-eg-radius: var(--rounded-cards, .6em);
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1.25em;
+  align-items: stretch;
+}
+
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) > .listItem.listItem-largeImage {
+  margin: 0 !important;
+  padding: .5em !important;
+  border-radius: var(--kt-eg-radius) !important;
+  min-width: 0;
+  height: auto;
+  overflow: visible;
+}
+
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) > .listItem.listItem-largeImage > .listItem-content {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: .5em;
+  row-gap: .15em;
+  align-content: start;
+  height: 100%;
+  padding: 0 !important;
+  background: none;
+}
+
+/* The thumbnail: first row, both columns. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listItemImage.listItemImage-large {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  aspect-ratio: var(--par-ar, 16 / 9);
+  margin: 0 0 .45em !important;
+  padding: 0 !important;
+  border-radius: var(--kt-eg-radius) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  overflow: hidden;
+}
+
+/* The text block's lines join the card's grid. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listItemBody {
+  display: contents !important;
+}
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding-inline: .25em;
+}
+/* Title and runtime line: left column, beside the buttons. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItemBodyText:first-child {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+}
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItemMediaInfo {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: start;
+  flex-wrap: wrap;
+  row-gap: .1em;
+}
+/* "Ends at 20:48" wraps as one piece, not a word to a line. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemMediaInfo > .mediaInfoItem {
+  white-space: nowrap;
+}
+/* The overview: full width under them, as long as it is. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItem-overview {
+  grid-row: 4;
+  height: auto !important;
+  max-height: none !important;
+  margin-top: .35em;
+}
+/* The overview is paragraphs: no browser margin above the first or below
+ * the last, which opened a gap under the runtime line. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-overview p:first-child {
+  margin-top: 0;
+}
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-overview p:last-child {
+  margin-bottom: 0;
+}
+
+/* The buttons: right column, level with the title and runtime lines. */
+#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listViewUserDataButtons {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  align-self: center;
+  justify-self: end;
+  margin: 0 !important;
+  padding: 0 !important;
+  position: static !important;
+}
