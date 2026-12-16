@@ -534,3 +534,20 @@ html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .
 .layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .backdropCard:is([class*="par-13"], [class*="par-14"], [class*="par-15"], [class*="par-16"])) .detailPagePrimaryContent {
   min-height: calc(15.3 * var(--jfk-poster-unit, var(--detail-unit, 1vw))) !important;
 }
+
+/* Count and played badges follow the card's corner. Jellyfish's Watched
+ * Indicators (indicators.css, 600px and up) sets the badge 1px out of the
+ * card's top-right corner with a corner of .34 x the indicator size (10.2px),
+ * inside a card clipped at --rounded-cards less its 2px border (18px at 20):
+ * a crescent of picture showed between badge and outline. A badge 1px out
+ * matches the clip with a corner 1px bigger than it: --rounded-cards - 1px in
+ * a bordered card (the border is always reserved, transparent at rest), + 1px
+ * in one without. His report 2026-11-30. */
+@media (min-width: 600px) {
+  html:has(link[href*="Jellyfish/indicators.css"]) .cardScalable .indicator:is(.countIndicator, .playedIndicator) {
+    border-top-right-radius: calc(var(--rounded-cards) + 1px) !important;
+  }
+  html:has(link[href*="Jellyfish/indicators.css"]) :is(.cardBox-bottompadded.cardBox, .characterSplitPart) > .cardScalable .indicator:is(.countIndicator, .playedIndicator) {
+    border-top-right-radius: calc(var(--rounded-cards) - 1px) !important;
+  }
+}
