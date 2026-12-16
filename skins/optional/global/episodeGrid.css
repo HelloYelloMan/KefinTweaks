@@ -35,6 +35,11 @@
   min-width: 0;
   height: auto;
   overflow: visible;
+  /* Badges (versions, watched) at the size the skin gives a card, not a list
+   * row's: Jellyfish sets --indicator-size: 16px on .listItem for a row's
+   * ~41px thumbnail, which left a full-width card a tiny version badge.
+   * unset inherits, as a custom property does, the page's own value. */
+  --indicator-size: unset;
 }
 
 #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) > .listItem.listItem-largeImage > .listItem-content {
