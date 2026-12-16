@@ -457,3 +457,26 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
 .cardOverlayContainer button > :is(.material-icons, .MuiSvgIcon-root) {
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
 }
+
+/* On hover, a dark fade along the bottom of the card, behind the button row.
+ *
+ * The icon shadow above holds on plain light art but not on busy,
+ * high-contrast covers: on Shimoneta's black-and-white lettering the icons
+ * still vanished (Robert, 2026-12-15, who picked this of the options). The
+ * fade gives the row something dark to sit on whatever the cover, and the
+ * rest of the card keeps Jellyfish's frosted hover.
+ *
+ * It is a ::before of the overlay, which is its own stacking context
+ * (absolute, z-index 99999): at z-index -1 it paints over the overlay's tint
+ * and under the link, the play button and the buttons. It fades with the
+ * overlay. Sized in em, as the buttons are, so it is the same height on a
+ * poster, a square and a landscape episode card. */
+.cardOverlayContainer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgba(0, 0, 0, .7), rgba(0, 0, 0, .45) 2.6em, rgba(0, 0, 0, 0) 5.5em);
+  border-radius: inherit;
+  pointer-events: none;
+}
