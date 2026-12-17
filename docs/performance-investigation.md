@@ -415,7 +415,28 @@ A/B, 5 clicks each:
 - The Jellyfish theme link is loaded with CORS so its rules can be read; jsDelivr allows it.
 - Each respelling matched the same elements as the original on fixtures built from the real markup.
 - Result: forced restyles of ~346 elements instead of ~3,960. Collection → first film takes 344-383ms, frame 77ms.
-- Left alone: Jellyfish's `.MuiButton-startIcon img`. Its `img` has no class, and it costs ~12 invalidations.
+- Left alone: Jellyfish's `.MuiButton-startIcon img`. Its `img` has no class, and it costs ~12 invalidations on the film click; over the whole route in C9 it is 1,696.
+
+### C9. The remaining `:has()` rules, audited 2026-12-17 (after C8's fix)
+
+**Method.** One trace with invalidation tracking over home → library (scrolled) → series → season → episode → back ×3 → home (scrolled), plus the C8 film click. Every `:has()` rule loaded by the end was dumped: 229 in all, 132 of them from Jellyfish `theme.css`. Each rule was ranked by how many elements it marked for restyle.
+
+**Costly, and `:has()` or its last class could go:**
+
+| invalidations | rule | source | what would do instead |
+|---|---|---|---|
+| 58,470 | `.MuiStack-root:has(> .MuiButton-containedError…:nth-child(2)) > button.MuiButtonBase-root` (2 rules) | Jellyfish `theme.css` (dashboard Scan/Restart/Shutdown buttons) | `> .MuiButton-contained`. The three server buttons are contained; a library page has 478 MUI buttons but 2 contained ones, and the DOM holds three library pages (1,434). This rule alone was behind 20,553 of the elements restyled in the route's large restyles. |
+| 6,053 ×2 | `#itemDetailPage:has(#animePipelineReleases) … .card[data-type="Season"][data-prefix="SPE"]` | ours, `hideSpecialsSeason.css` | No `:has()`: Vault Tweaks' specialsRow.js places the row (inside `#listChildrenCollapsible`, after the seasons), so it can set a class on that section as it does. The rule then keys on the class. Ending in `.card` restyles every card. |
+| 6,053 | `.layout-mobile #itemDetailPage:has(…card:not(.backdropCard)):has(…btnPlay.hide) .infoWrapper .detailImageContainer .card` | Jellyfish | Ends in `.card`, so every card on desktop too. The cover card has no rarer class (`card portraitCard par-67`). Vault Tweaks already rewrites that card's markup (`_itemDetails` in WebTransformations.cs) and could add one for the rewrite to end on. |
+| 1,696 + 3×266 | `.MuiToolbar-root .MuiButtonBase-root:has(.MuiButton-startIcon img) …` and `.MuiButton-text:not(:has(.MuiButton-startIcon img))` (6 rules) | Jellyfish (server logo and nav-link hover) | No `:has()`: the button with an image icon is the server button, `a[href="#/"]`. Checked on home, library and series: the same single element. |
+
+**Not costly, but the `:has()` is not needed:**
+- `.vt-menu-top-divider:not(:has(+ *))` (Vault Tweaks) and `.kefin-custom-menu-top-divider:not(:has(+ *))` (KefinTweaks) mean exactly `:last-child`. `:where(:last-child)` keeps the specificity.
+- Vault Tweaks' Seasons Row `<style>` (WebTransformations.cs `SeasonsRowStyle`) is part of the item page's layout template, so every item page Jellyfin keeps in the DOM has its own copy. That is 3 copies, the same 8 `:has()` rules each. Five of them test markup Vault Tweaks builds itself (`.vt-seasons-row > .vertical-wrap` or `.vertical-list`), so a class on the row would do the same without `:has()`.
+
+**Looked at and fine:** the rest end in a rare class or id, or put the `:has()` on the element it styles (`#displayPreferencesPage:has(…) .fldSkin`, the watchlist icon rules, `.itemDetailsGroup:has(…)`, episodeGrid's `.vertical-list:has(…)`, and so on). Each of these marked under ~800 elements across the whole route.
+
+**Hover:** `.vt-seasons-title:is(:hover, :has(~ #childrenContent:hover))` re-checks the `:has()` on every hover change over the seasons. It ends in three rare classes, so each check is cheap. A parent `:hover` would also count the Specials row inside the section, which this rule deliberately leaves out.
 
 ---
 
