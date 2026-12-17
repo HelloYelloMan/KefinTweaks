@@ -46,11 +46,14 @@
  * fixes both. And this depends on the plugin's element id, so renaming it stops
  * the option working -- safely, by showing the card again.
  *
- * On the registered :has(): the subject is #itemDetailPage, already a :has()
- * subject several times over in ElegantFin, and the argument is an id inserted
- * once per navigation rather than a class that churns with every card.
+ * Keyed on a class Vault Tweaks puts on the page while it has that row
+ * (specialsRow.js, markPage), not on :has(#animePipelineReleases). In
+ * Chromium, a :has() rule restyles every element carrying its last class each
+ * time the page changes, and this one ends in .card: it marked every card,
+ * 6,053 times over a short browse (performance-investigation.md C9,
+ * 2026-12-17). Without Vault Tweaks there is no row and no class, as before.
  */
-#itemDetailPage:has(#animePipelineReleases) .card[data-type="Season"][data-prefix="SPE"] {
+#itemDetailPage.vt-has-releases .card[data-type="Season"][data-prefix="SPE"] {
     display: none;
 }
 
@@ -62,7 +65,7 @@
  * a card's width, the step comes out where it would with no Specials card at all.
  * Hidden and unclickable all the same; seriesEpisodes.js counts a hidden card as
  * absent either way. */
-#itemDetailPage:has(#animePipelineReleases) .emby-scroller .card[data-type="Season"][data-prefix="SPE"] {
+#itemDetailPage.vt-has-releases .emby-scroller .card[data-type="Season"][data-prefix="SPE"] {
     display: block;
     position: absolute;
     visibility: hidden;

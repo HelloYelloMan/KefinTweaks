@@ -1929,7 +1929,8 @@
 	height: 30px;
 	align-self: center;
 }
-.kefin-custom-menu-top-divider:not(:has(+ *)) {
+/* :where(:last-child) is :not(:has(+ *)) without the :has() (no element after it), at the same specificity. */
+.kefin-custom-menu-top-divider:where(:last-child) {
   display: none;
 }
 .kefin-custom-menu-top-link {

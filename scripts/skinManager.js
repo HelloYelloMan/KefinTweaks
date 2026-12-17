@@ -87,7 +87,8 @@
     // which survives their updates. Each selector is matched exactly as Chromium
     // serializes it. One that has changed upstream no longer matches and is
     // left alone; that loses the speed-up, never a rule. `to: null` drops that
-    // one selector from its list.
+    // one selector from its list; `swap: [old, new]` edits every selector
+    // containing `old`.
     const HAS_REWRITES = [
         {
             // Jellyfish: the Record buttons' icon and label (recordingfields
@@ -132,6 +133,44 @@
             from: ':is(.layout-tv, .media-bar-tv-mode) #slides-container:focus:not(:has(button:focus)) .arrow i',
             to: [':is(.layout-tv, .media-bar-tv-mode) #slides-container:focus:not(button.kt-never) .arrow i'],
         },
+
+        // Found by the audit after the first six (performance-investigation.md
+        // C9): rules ending in a class so common that, joined to the shared
+        // set, they restyle every element that has it. `swap` replaces the
+        // text in every selector of the sheet that contains it.
+        {
+            // Jellyfish: the dashboard's Scan / Restart / Shutdown buttons
+            // (ServerInfoWidget.tsx). They are MUI contained buttons;
+            // button.MuiButtonBase-root was every MUI button, 478 on a library
+            // page, three library pages kept in the DOM: 58,470 invalidations
+            // over a short browse, on pages without the dashboard. Same
+            // specificity, (0,1,1).
+            sheet: s => /\/n00bcodr\/jellyfish@main\/theme\.css/i.test(s.href || ''),
+            swap: ['.MuiStack-root:has(> .MuiButton-containedError.MuiButton-containedError:nth-child(2)) > button.MuiButtonBase-root',
+                   '.MuiStack-root:has(> .MuiButton-containedError.MuiButton-containedError:nth-child(2)) > button.MuiButton-contained'],
+        },
+        {
+            // Jellyfish: the server logo button, found as the toolbar button
+            // with an <img> icon. That is ServerButton.tsx, a Link to '/':
+            // a[href="#/"]. Library links' icons are SVG (LibraryIcon.tsx).
+            // No :has() at all, and the same specificity, (0,1,1) for the
+            // :has() and for the :not().
+            sheet: s => /\/n00bcodr\/jellyfish@main\/theme\.css/i.test(s.href || ''),
+            swap: ['.MuiButtonBase-root:has(.MuiButton-startIcon img)', 'a.MuiButtonBase-root[href="#/"]'],
+        },
+        {
+            sheet: s => /\/n00bcodr\/jellyfish@main\/theme\.css/i.test(s.href || ''),
+            swap: ['.MuiButton-text:not(:has(.MuiButton-startIcon img))', '.MuiButton-text:not(a[href="#/"])'],
+        },
+        {
+            // Jellyfish, phone layout: the cover card. It ended in .card, so it
+            // restyled every card, on any layout. Vault Tweaks marks the cover
+            // card .vt-cover (WebTransformations.cs, ItemDetailsChunk); without
+            // Vault Tweaks this rule matches nothing on a phone.
+            sheet: s => /\/n00bcodr\/jellyfish@main\/theme\.css/i.test(s.href || ''),
+            from: '.layout-mobile #itemDetailPage:has(.detailImageContainer .card:not(.backdropCard)):has(.mainDetailButtons .btnPlay.hide) .infoWrapper .detailImageContainer .card',
+            to: ['.layout-mobile #itemDetailPage:has(.detailImageContainer .card:not(.backdropCard)):has(.mainDetailButtons .btnPlay.hide) .infoWrapper .detailImageContainer .vt-cover'],
+        },
     ];
 
     // A cross-origin sheet's rules can be read only if it was loaded with CORS.
@@ -165,7 +204,14 @@
         let rules;
         try { rules = sheet.cssRules; } catch (e) { return false; } // not loaded, or no CORS
         if (!rules) return false;
-        const byFrom = new Map(rewrites.map(r => [r.from, r.to]));
+        const byFrom = new Map(rewrites.filter(r => r.from).map(r => [r.from, r.to]));
+        const swaps = rewrites.filter(r => r.swap).map(r => r.swap);
+        const edit = (p) => {
+            if (byFrom.has(p)) return byFrom.get(p) || [];
+            let q = p;
+            for (const [a, b] of swaps) if (q.includes(a)) q = q.split(a).join(b);
+            return [q];
+        };
         let changed = 0;
         const walk = (list) => {
             for (let i = list.cssRules.length - 1; i >= 0; i--) {
@@ -175,8 +221,8 @@
                     continue;
                 }
                 const parts = splitSelectorList(rule.selectorText);
-                if (!parts.some(p => byFrom.has(p))) continue;
-                const out = parts.flatMap(p => byFrom.has(p) ? (byFrom.get(p) || []) : [p]);
+                const out = parts.flatMap(edit);
+                if (out.length === parts.length && out.every((p, k) => p === parts[k])) continue;
                 if (out.length) rule.selectorText = out.join(', ');
                 else list.deleteRule(i);
                 changed++;
