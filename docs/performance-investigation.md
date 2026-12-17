@@ -438,6 +438,13 @@ A/B, 5 clicks each:
 
 **Hover:** `.vt-seasons-title:is(:hover, :has(~ #childrenContent:hover))` re-checks the `:has()` on every hover change over the seasons. It ends in three rare classes, so each check is cheap. A parent `:hover` would also count the Specials row inside the section, which this rule deliberately leaves out.
 
+**Fixed 2026-12-17** (checklists/has-rules-audit-fixes.md):
+- the four costly rules respelled as in the table above;
+- the dividers are `:where(:last-child)`;
+- the Seasons Row style is in once.
+
+Over the same route: `:has()` invalidations 68,515 → 313, elements restyled 35,198 → 15,967.
+
 ---
 
 ## 4. Settings to try before any code
