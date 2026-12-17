@@ -32,7 +32,7 @@ His words, 2026-12-17: "what is your recommendation. stop being a fucking passiv
 - [x] #perf KefinTweaks HAS_REWRITES: Jellyfish dashboard MuiStack rules end in button.MuiButton-contained
 - [x] #perf KefinTweaks HAS_REWRITES: Jellyfish server-logo / nav-link rules key on a[href="#/"] instead of :has(.MuiButton-startIcon img)
 - [x] #perf KefinTweaks custom menu divider: :not(:has(+ *)) → :where(:last-child)
-- [x] #perf Vault Tweaks specialsRow.js: class on the seasons section while the releases row is in it; hideSpecialsSeason.css keys on it
+- [x] #perf Vault Tweaks specialsRow.js: class (.vt-has-releases) on the item page while the releases row is on it, matching the old :has() exactly; hideSpecialsSeason.css keys on it
 - [x] #perf Vault Tweaks: class on the item page's cover card (WebTransformations _itemDetails); HAS_REWRITES ends Jellyfish's mobile cover rule on it
 - [x] #perf Vault Tweaks: Seasons Row style once, not in the layout template
 - [x] #perf Vault Tweaks menu divider: :not(:has(+ *)) → :where(:last-child)
