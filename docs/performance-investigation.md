@@ -359,6 +359,47 @@ by the script that created it:
   where the fans are.
 - **Experiment:** apply it in Zen and compare scroll cost.
 
+### C8. Opening an item page in Chromium: `:has()` rules ending in a bare tag, once per scroller. Measured 2026-12-17.
+
+His report: "There are often times I press a button in chromium that takes almost a second to load, where firefox is instant", on any Chromium browser. His reproduction: a collection (the GitS franchise), then the first film in the Up Next row.
+
+**Measured.** Headless, 2320x1292 at 1.25 scale, cache warm, signed in as claude, Jellyfish. Click to drawn:
+
+| | collection → first film |
+|---|---|
+| Chromium | 688-830ms (21 clicks), one ~385ms frame each |
+| Zen | 252-395ms (5 clicks) |
+| Chromium, the six rules below removed | 336-411ms (5 clicks), frame 77ms |
+
+Other clicks (library → series, → season, → home) did not show it. Chromium matched or beat Zen on those.
+
+**Mechanism.** The film page has a dozen horizontal rows (`emby-scroller`).
+- As each one attaches, its `attachedCallback` calls the scroller's `reload()` (jellyfin-web chunk 4113, function `X`). That reads `clientWidth` and `scrollWidth`, which forces style and layout.
+- Between one scroller and the next, any `:has()` rule anchored on an ancestor has to be re-checked. When such a rule's selector ends in a bare tag (`> span`, `> div`, `img`, `h1`), Blink's invalidation set for it is that tag name, so every element of that tag under the anchor is restyled.
+- Result: about 3,960 elements are restyled 12 times in a row, inside one task.
+- The CPU profile bills it all to `X`. LoAF shows it as one long frame in core-js's promise runner, with style+layout near 0, because forced layout counts as script time.
+- Gecko re-checks `:has()` differently and does not pay this.
+
+**The rules.** Found by listing every `:has()` rule the page loads whose last compound has no class, id or attribute. Removing them one at a time only moves the cost to the next rule of the same shape; removing all six is what gives the 77ms frame.
+
+| source | selector |
+|---|---|
+| Jellyfish `theme.css` (CDN, loaded by `skinConfig.js`) | `#itemDetailPage:has(.detailImageContainer .cardImageIcon.live_tv) .recordingFields .recordingButton > span` |
+| Jellyfish `theme.css` | `.layout-mobile #itemDetailPage:has(…live_tv):has(.recordSeriesContainer:not(.hide)):has(…) .recordingFields-buttons > div` |
+| Jellyfish `theme.css` | `.MuiToolbar-root .MuiButtonBase-root:has(.MuiButton-startIcon img) .MuiButton-startIcon img` |
+| Jellyfin Enhanced 12.19 `discovery-styles.js` (`#jellyseerr-discovery-styles`) | `:has(> .jellyseerr-discovery-section) > div:has(> .paging):not(.itemsViewSettingsContainer):not(:has(.btnNextPage, .btnPreviousPage))` |
+| Media Bar Enhanced `mediaBarEnhanced.css` | `:is(.layout-tv, .media-bar-tv-mode) #slides-container:focus:not(:has(button:focus)) .arrow i` |
+| ours, `skins/optional/global/collectionSingleItem.css` | `#itemDetailPage:has(.detailImageContainer .cardImageIcon.video_library) .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer h1` |
+
+A/B, 5 clicks each:
+- base: 688-750ms;
+- the Jellyfin Enhanced rule alone removed: 690-725ms, because the span rule already restyled everything;
+- the Jellyfish `> span` rule alone removed: 459-550ms;
+- both: 425-540ms;
+- all six: 336-411ms.
+
+**The shape to avoid** in anything we write: `ancestor:has(…) … tag`, where the selector ends in a bare tag. Give the last compound a class, or put the `:has()` on the subject itself.
+
 ---
 
 ## 4. Settings to try before any code
