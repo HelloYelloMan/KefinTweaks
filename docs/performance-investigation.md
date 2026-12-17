@@ -398,7 +398,24 @@ A/B, 5 clicks each:
 - both: 425-540ms;
 - all six: 336-411ms.
 
-**The shape to avoid** in anything we write: `ancestor:has(…) … tag`, where the selector ends in a bare tag. Give the last compound a class, or put the `:has()` on the subject itself.
+**The shape to avoid** in anything we write: `ancestor:has(…) … tag`, where the selector ends in a bare tag.
+
+**What a fix has to do** (measured while writing it, 2026-12-17):
+- **The class must be directly on the last compound.** Blink ignores classes inside `:where()` and `:is()` for this. `span:where(.buttonText)` still invalidated every span.
+- **The class must be rare.** All `:has()` rules feed one invalidation set, so a rule fires on pages where its anchor doesn't even exist. Media Bar's arrow rule respelled to end in `i.material-icons` restyled every icon on a film page (11,897 invalidations).
+- **A selector with no feature at all is worse.** `> :first-child` made Blink invalidate the whole subtree: 5,949 elements per pass.
+
+**Fixed 2026-12-17 (his test pending).**
+- KefinTweaks `skinManager.js` (`HAS_REWRITES`) respells the third-party rules in the loaded sheets:
+  - the Jellyfish recording spans become `span.recordingIcon` and `span.buttonText`;
+  - Jellyfin Enhanced's becomes `div.focuscontainer-x`;
+  - Media Bar's needs no `:has()` at all: a focused `#slides-container` cannot hold a focused button.
+- The Jellyfish recording `> div` has no class and is dropped from its list. It applies only on a Live TV programme page, and vault has no tuners or channels.
+- Ours is `h1.itemName`, `h1.parentName` in the file.
+- The Jellyfish theme link is loaded with CORS so its rules can be read; jsDelivr allows it.
+- Each respelling matched the same elements as the original on fixtures built from the real markup.
+- Result: forced restyles of ~346 elements instead of ~3,960. Collection → first film takes 344-383ms, frame 77ms.
+- Left alone: Jellyfish's `.MuiButton-startIcon img`. Its `img` has no class, and it costs ~12 invalidations.
 
 ---
 

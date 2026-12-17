@@ -69,6 +69,149 @@
         watchBodyLinks();
         new MutationObserver(watchBodyLinks).observe(document.body, { childList: true });
     })();
+
+    // ---- :has() rules respelled to end in a class (2026-12-17) -------------
+    // In Chromium, a :has() rule anchored on an ancestor whose selector ends in
+    // a bare tag (`... > span`, `... > div`) restyles every element of that tag
+    // under the anchor whenever something that might change the :has() is
+    // inserted. An item page inserts a dozen scroller rows, each forcing
+    // layout as it attaches, so a film page restyled ~3,960 elements 12 times
+    // in one task: GitS collection -> first film took 688-830ms against Zen's
+    // 252-395ms (performance-investigation.md C8). Ending the selector in a
+    // class limits the restyle to elements with that class. The class must be
+    // in the compound itself: Blink ignores classes inside :where()/:is() for
+    // this.
+    //
+    // These rules are other people's (the Jellyfish theme from its CDN, Jellyfin
+    // Enhanced, Media Bar Enhanced), so they are respelled in the loaded sheet,
+    // which survives their updates. Each selector is matched exactly as Chromium
+    // serializes it. One that has changed upstream no longer matches and is
+    // left alone; that loses the speed-up, never a rule. `to: null` drops that
+    // one selector from its list.
+    const HAS_REWRITES = [
+        {
+            // Jellyfish: the Record buttons' icon and label (recordingfields
+            // template: span.recordingIcon, span.buttonText). `.recordingFields`
+            // goes, so the specificity stays (1,5,1): .recordingButton exists
+            // only in that template.
+            sheet: s => /\/n00bcodr\/jellyfish@main\/theme\.css/i.test(s.href || ''),
+            from: '#itemDetailPage:has(.detailImageContainer .cardImageIcon.live_tv) .recordingFields .recordingButton > span',
+            to: [
+                '#itemDetailPage:has(.detailImageContainer .cardImageIcon.live_tv) .recordingButton > span.recordingIcon',
+                '#itemDetailPage:has(.detailImageContainer .cardImageIcon.live_tv) .recordingButton > span.buttonText',
+            ],
+        },
+        {
+            // Jellyfish: the wrapper <div> round a Record button, on a phone.
+            // It has no class to end on, so this one selector is dropped; the
+            // rest of its list stays. It only applies on a Live TV programme's
+            // page, and vault has no tuners or channels (2026-12-17).
+            sheet: s => /\/n00bcodr\/jellyfish@main\/theme\.css/i.test(s.href || ''),
+            from: '.layout-mobile #itemDetailPage:has(.detailImageContainer .cardImageIcon.live_tv):has(.recordSeriesContainer:not(.hide)):has(.mainDetailButtons .btnPlay:not(.hide)) .recordingFields-buttons > div',
+            to: null,
+        },
+        {
+            // Jellyfin Enhanced (discovery-styles.js): a list page's closing
+            // paging line. Every .paging wrapper in jellyfin-web is
+            // div.focuscontainer-x; Jellyfin 12's React pages have no .paging.
+            sheet: s => s.ownerNode && s.ownerNode.id === 'jellyseerr-discovery-styles',
+            from: ':has(> .jellyseerr-discovery-section) > div:has(> .paging):not(.itemsViewSettingsContainer):not(:has(.btnNextPage, .btnPreviousPage))',
+            to: [':has(> .jellyseerr-discovery-section) > div.focuscontainer-x:has(> .paging):not(.itemsViewSettingsContainer):not(:has(.btnNextPage, .btnPreviousPage))'],
+        },
+        {
+            // Media Bar Enhanced: the arrows' colour while the slideshow itself
+            // has focus. Every :has() rule's last class joins one invalidation
+            // set, so ending this in i.material-icons restyled every icon on an
+            // item page (11,897 in one click): the class must be rare as well.
+            // This one needs no :has(): :focus is on one element only, so a
+            // focused #slides-container has no focused button inside it.
+            // :not(button.kt-never) keeps the specificity of the :not(:has())
+            // it replaces, (0,1,1); #slides-container is a div, so it always
+            // holds.
+            sheet: s => /\/MediaBarEnhanced\/Resources\/mediaBarEnhanced\.css/i.test(s.href || ''),
+            from: ':is(.layout-tv, .media-bar-tv-mode) #slides-container:focus:not(:has(button:focus)) .arrow i',
+            to: [':is(.layout-tv, .media-bar-tv-mode) #slides-container:focus:not(button.kt-never) .arrow i'],
+        },
+    ];
+
+    // A cross-origin sheet's rules can be read only if it was loaded with CORS.
+    // jsDelivr answers with `access-control-allow-origin: *`. Set only for a
+    // sheet that has a rewrite: on a host without CORS headers the stylesheet
+    // would not load at all.
+    function corsForHasRewrites(link, url) {
+        try {
+            const u = new URL(url, location.href);
+            if (u.origin === location.origin) return;
+            if (HAS_REWRITES.some(r => r.sheet({ href: u.href }))) link.crossOrigin = 'anonymous';
+        } catch (e) { /* leave the link as it was */ }
+    }
+
+    // Splits a selector list at its top-level commas.
+    function splitSelectorList(text) {
+        const parts = [];
+        let depth = 0, cur = '';
+        for (const ch of text) {
+            if (ch === '(' || ch === '[') depth++;
+            else if (ch === ')' || ch === ']') depth--;
+            if (ch === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; }
+            else cur += ch;
+        }
+        parts.push(cur.trim());
+        return parts;
+    }
+
+    const hasRewrittenSheets = new WeakSet();
+    function rewriteHasRulesIn(sheet, rewrites) {
+        let rules;
+        try { rules = sheet.cssRules; } catch (e) { return false; } // not loaded, or no CORS
+        if (!rules) return false;
+        const byFrom = new Map(rewrites.map(r => [r.from, r.to]));
+        let changed = 0;
+        const walk = (list) => {
+            for (let i = list.cssRules.length - 1; i >= 0; i--) {
+                const rule = list.cssRules[i];
+                if (rule.selectorText === undefined) {
+                    if (rule.cssRules) walk(rule);
+                    continue;
+                }
+                const parts = splitSelectorList(rule.selectorText);
+                if (!parts.some(p => byFrom.has(p))) continue;
+                const out = parts.flatMap(p => byFrom.has(p) ? (byFrom.get(p) || []) : [p]);
+                if (out.length) rule.selectorText = out.join(', ');
+                else list.deleteRule(i);
+                changed++;
+            }
+        };
+        walk(sheet);
+        LOG(`:has() rules respelled: ${changed} in ${sheet.href || (sheet.ownerNode && sheet.ownerNode.id) || 'an inline sheet'}`);
+        return true;
+    }
+
+    function applyHasRewrites() {
+        for (const sheet of document.styleSheets) {
+            if (hasRewrittenSheets.has(sheet)) continue;
+            const rewrites = HAS_REWRITES.filter(r => r.sheet(sheet));
+            if (!rewrites.length) continue;
+            if (rewriteHasRulesIn(sheet, rewrites)) hasRewrittenSheets.add(sheet);
+        }
+    }
+
+    // A <style> arrives with its sheet ready; a <link>'s sheet exists only once
+    // it has loaded, so links are also caught on their load event (it does not
+    // bubble; capture sees it at the document).
+    (function watchHasRewrites() {
+        if (!document.head || !document.body) {
+            document.addEventListener('DOMContentLoaded', watchHasRewrites, { once: true });
+            return;
+        }
+        applyHasRewrites();
+        document.addEventListener('load', (e) => {
+            if (e.target && e.target.tagName === 'LINK') applyHasRewrites();
+        }, true);
+        const observer = new MutationObserver(applyHasRewrites);
+        observer.observe(document.head, { childList: true });
+        observer.observe(document.body, { childList: true });
+    })();
     
     // Configuration from user config
     let SKINS_CONFIG = [];
@@ -1225,6 +1368,7 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
         link.id = `cssOptionalInclude-${Date.now()}-${Math.random()}`;
         link.rel = 'stylesheet';
         link.type = 'text/css';
+        corsForHasRewrites(link, url);
         link.href = url;
         link.setAttribute('data-kefin-optional-include', 'true');
         link.setAttribute('data-skin', skinName);
@@ -3324,6 +3468,7 @@ window.KefinTweaksConfig = ${JSON.stringify(configToBackup, null, 2)};`;
         link.id = `cssSkin-${Date.now()}-${Math.random()}`; // Unique ID to prevent conflicts
         link.rel = 'stylesheet';
         link.type = 'text/css';
+        corsForHasRewrites(link, url);
         link.href = url;
         link.setAttribute('data-kefin-skin', 'true');
         link.setAttribute('data-skin', skinName);

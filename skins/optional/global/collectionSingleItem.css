@@ -35,8 +35,15 @@
  * Harmless rather than skin-specific: the rule it overrides is ElegantFin's, and
  * on a skin without it the heading is already display:block, so re-asserting it
  * changes nothing.
- */
-#itemDetailPage:has(.detailImageContainer .cardImageIcon.video_library) .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer h1 {
+ *
+ * The heading is named by its class (jellyfin-web's renderName writes
+ * h1.itemName, or h1.parentName above an episode), not as a bare `h1`. In
+ * Chromium, a :has() rule anchored on an ancestor and ending in a bare tag
+ * restyles every element of that tag under the anchor, each time anything that
+ * might change the :has() is inserted: once per scroller row as an item page
+ * opens (performance-investigation.md C8, 2026-12-17). */
+#itemDetailPage:has(.detailImageContainer .cardImageIcon.video_library) .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer h1.itemName,
+#itemDetailPage:has(.detailImageContainer .cardImageIcon.video_library) .detailLogo:not(.hide) ~ .detailPageWrapperContainer .nameContainer h1.parentName {
     display: block;
 }
 
