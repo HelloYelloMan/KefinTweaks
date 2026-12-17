@@ -129,7 +129,7 @@ div.characterCard.card-hoverable.card:hover,
  * breadcrumbNav.css hangs them below the bar with top: 100%, and with both
  * set top wins: the strip stayed empty and the breadcrumbs sat under it.
  * Only while the add-on is loaded; without it they hang below the bar. */
-html:has(link[href*="n00bcodr/Jellyfish/jellyfin-enhanced.css"]) .MuiToolbar-root > .kefinTweaks-breadcrumbs-wrapper {
+html.kefin-css-jf-enhanced .MuiToolbar-root > .kefinTweaks-breadcrumbs-wrapper {
   top: auto;
 }
 
@@ -151,8 +151,8 @@ html:has(link[href*="n00bcodr/Jellyfish/jellyfin-enhanced.css"]) .MuiToolbar-roo
  * about 60px at any height. The compact card's stack ends above the rows, so
  * it gets Jellyfish's 3em. The row's scroll buttons are placed from the
  * section's top edge, so they take it too (as Jellyfish's rule does). */
-html:has(link[href*="n00bcodr/Jellyfish/slideshow"]) #indexPage .homeSectionsContainer > .verticalSection:nth-child(1 of .custom-scroller-container),
-html:has(link[href*="n00bcodr/Jellyfish/slideshow"]) #indexPage .homeSectionsContainer > .verticalSection:nth-child(1 of .custom-scroller-container) .emby-scrollbuttons {
+html.kefin-css-jf-slideshow #indexPage .homeSectionsContainer > .verticalSection:nth-child(1 of .custom-scroller-container),
+html.kefin-css-jf-slideshow #indexPage .homeSectionsContainer > .verticalSection:nth-child(1 of .custom-scroller-container) .emby-scrollbuttons {
   padding-top: max(3em, calc(var(--sl-stack-bottom) - var(--slideshow-content-top) - 3em));
 }
 
@@ -163,7 +163,7 @@ html:has(link[href*="n00bcodr/Jellyfish/slideshow"]) #indexPage .homeSectionsCon
  * the tint instead, to spare a re-blur of the big panels while scrolling;
  * this takes both back. Not with Lite mode on, which exists to turn blurs
  * like this off. */
-html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])):is(.layout-desktop, .layout-mobile) #itemDetailPage :is(.detailSectionContent, .trackSelections) {
+html:not(.kefin-css-jf-lite):is(.layout-desktop, .layout-mobile) #itemDetailPage :is(.detailSectionContent, .trackSelections) {
   background: var(--secondary-background-transparent) !important;
   backdrop-filter: blur(var(--blur)) !important;
 }
@@ -175,10 +175,10 @@ html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])):is(.layout-desktop, .l
  * a dark card. Not with Lite mode on, as for the description box. Both name
  * only the plugin's own variable and class, so with it off they match
  * nothing. */
-html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) {
+html:not(.kefin-css-jf-lite) {
   --character-pair-ground: var(--secondary-background-transparent);
 }
-html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) .characterPairStart::before {
+html:not(.kefin-css-jf-lite) .characterPairStart::before {
   backdrop-filter: blur(var(--blur));
 }
 
@@ -193,10 +193,10 @@ html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) .characterPairStart::b
  * included, so no panel has a fading ancestor -- a panel's own opacity
  * applies after its blur. Same timing and curve. Not with Lite mode on,
  * which turns these entrance animations off. */
-html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) .detailPagePrimaryContainer {
+html:not(.kefin-css-jf-lite) .detailPagePrimaryContainer {
   animation-name: jfkSlideIn;
 }
-html:not(:has(link[href*="n00bcodr/Jellyfish/lite.css"])) :is(.detailPagePrimaryContainer > :not(.detailPagePrimaryContent), .detailPagePrimaryContainer > .detailPagePrimaryContent > :not(.detailSection), .detailPagePrimaryContainer > .detailPagePrimaryContent > .detailSection > *) {
+html:not(.kefin-css-jf-lite) :is(.detailPagePrimaryContainer > :not(.detailPagePrimaryContent), .detailPagePrimaryContainer > .detailPagePrimaryContent > :not(.detailSection), .detailPagePrimaryContainer > .detailPagePrimaryContent > .detailSection > *) {
   animation: jfkFadeIn 1.5s ease-in-out;
 }
 @keyframes jfkSlideIn {
@@ -497,9 +497,26 @@ html.ef-detail-open.transparentDocument:has(> body > .kefin-theme-video-containe
  * above was cut away, and a mask takes no stroke. Both go on the button, which
  * is transparent on every card button, the play button included: Vault
  * Tweaks' #vt-lucide-outline filter (one device pixel of dark grey at the
- * icon's alpha, as the stroke above), then the same soft shadow. */
-html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer button {
+ * icon's alpha, as the stroke above), then the same soft shadow.
+ *
+ * Only on a card whose overlay shows (hovered or focused; a card that is not
+ * hoverable shows it otherwise). On every card's five buttons, the SVG filter
+ * cost ~1.2s of 9 in long frames scrolling a library, and the shadows alone
+ * cost the GPU frames (2026-12-16). The overlay fades out over 0.2s after the
+ * pointer leaves, so the filter is kept for that 0.2s (a discrete transition
+ * with a delay) and goes once the overlay is invisible, not in one visible
+ * frame at the start of the fade. A transition list replaces the button's
+ * own, so each kind keeps its own entry: MUI's icon buttons ease their
+ * background (.15s), the watchlist button everything (.2s); MUI's buttons
+ * are .cardOverlayButton too, so theirs comes second and wins. */
+html.kefin-css-vt-lucide :is(.card-hoverable:is(:hover, :focus-within), .card:not(.card-hoverable)) .cardOverlayContainer button {
   filter: url(#vt-lucide-outline) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
+}
+html.kefin-css-vt-lucide .card-hoverable:not(:hover, :focus-within) .cardOverlayContainer button.cardOverlayButton {
+  transition: all .2s, filter 0s .2s allow-discrete;
+}
+html.kefin-css-vt-lucide .card-hoverable:not(:hover, :focus-within) .cardOverlayContainer button.MuiButtonBase-root {
+  transition: background-color .15s cubic-bezier(.4, 0, .2, 1), filter 0s .2s allow-discrete;
 }
 /* The play button grows on hover (jellyfin-web: transform scale(1.4) over
  * .2s). Scaled with its filter, the outline and shadow were drawn from a
@@ -508,13 +525,13 @@ html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer but
  * inside it looks the same, and the filter on the unscaled button then draws
  * a steady one-pixel outline and shadow every frame. It shrinks back over
  * the same .2s too (his ask 2026-12-15; jellyfin-web animates only the grow). */
-html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary:hover {
+html.kefin-css-vt-lucide .cardOverlayContainer > .cardOverlayFab-primary:hover {
   transform: none !important;
 }
-html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary > * {
+html.kefin-css-vt-lucide .cardOverlayContainer > .cardOverlayFab-primary > * {
   transition: transform .2s;
 }
-html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .cardOverlayFab-primary:hover > * {
+html.kefin-css-vt-lucide .cardOverlayContainer > .cardOverlayFab-primary:hover > * {
   transform: scale(1.4);
 }
 
@@ -531,7 +548,7 @@ html:has(link[data-vt-css="features/lucideIcons.css"]) .cardOverlayContainer > .
  * padding the icon grown to 45px and its shadow were cut off at the edges
  * (his screenshot 2026-12-16). .6em each side holds the grown icon and the
  * 5px shadow. */
-html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton {
+html.kefin-css-episode-grid #itemDetailPage .listItem-largeImage .listItemImageButton {
   background: transparent !important;
   color: var(--primary-accent-color) !important;
   width: auto !important;
@@ -541,7 +558,7 @@ html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeIm
   font-size: inherit !important;
   transform: none !important;
 }
-html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon {
+html.kefin-css-episode-grid #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon {
   font-size: 2.17em;
   padding: 0;
   transition: transform .2s;
@@ -551,15 +568,15 @@ html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeIm
   paint-order: stroke fill;
 }
 @media (min-resolution: 1.5dppx) {
-  html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon { --icon-outline: 1.34px; }
+  html.kefin-css-episode-grid #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon { --icon-outline: 1.34px; }
 }
 @media (min-resolution: 2dppx) {
-  html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon { --icon-outline: 1px; }
+  html.kefin-css-episode-grid #itemDetailPage .listItem-largeImage .listItemImageButton > .listItemImageButton-icon { --icon-outline: 1px; }
 }
-html:has(link[href*="global/episodeGrid.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton:hover > .listItemImageButton-icon {
+html.kefin-css-episode-grid #itemDetailPage .listItem-largeImage .listItemImageButton:hover > .listItemImageButton-icon {
   transform: scale(1.4);
 }
-html:has(link[href*="global/episodeGrid.css"]):has(link[data-vt-css="features/lucideIcons.css"]) #itemDetailPage .listItem-largeImage .listItemImageButton {
+html.kefin-css-episode-grid.kefin-css-vt-lucide #itemDetailPage .listItem-largeImage .listItemImageButton {
   filter: url(#vt-lucide-outline) drop-shadow(0 1px 2px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(0, 0, 0, .4));
 }
 
@@ -576,7 +593,7 @@ html:has(link[href*="global/episodeGrid.css"]):has(link[data-vt-css="features/lu
  * 16:9 and wider keep 12. In the Larger cover art option's unit when it is
  * on (--jfk-poster-unit, set by its rules in scripts/skinManager.js), which
  * this outranks; Jellyfish's --detail-unit otherwise. */
-.layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .backdropCard:is([class*="par-13"], [class*="par-14"], [class*="par-15"], [class*="par-16"])) .detailPagePrimaryContent {
+.layout-desktop #itemDetailPage .detailPageWrapperContainer:has(.detailImageContainer .backdropCard:is(.par-130, .par-131, .par-132, .par-133, .par-134, .par-135, .par-136, .par-137, .par-138, .par-139, .par-140, .par-141, .par-142, .par-143, .par-144, .par-145, .par-146, .par-147, .par-148, .par-149, .par-150, .par-151, .par-152, .par-153, .par-154, .par-155, .par-156, .par-157, .par-158, .par-159, .par-160, .par-161, .par-162, .par-163, .par-164, .par-165, .par-166, .par-167, .par-168, .par-169)) .detailPagePrimaryContent {
   min-height: calc(15.3 * var(--jfk-poster-unit, var(--detail-unit, 1vw))) !important;
 }
 
@@ -589,10 +606,10 @@ html:has(link[href*="global/episodeGrid.css"]):has(link[data-vt-css="features/lu
  * a bordered card (the border is always reserved, transparent at rest), + 1px
  * in one without. His report 2026-11-30. */
 @media (min-width: 600px) {
-  html:has(link[href*="Jellyfish/indicators.css"]) .cardScalable .indicator:is(.countIndicator, .playedIndicator) {
+  html.kefin-css-jf-indicators .cardScalable .indicator:is(.countIndicator, .playedIndicator) {
     border-top-right-radius: calc(var(--rounded-cards) + 1px) !important;
   }
-  html:has(link[href*="Jellyfish/indicators.css"]) :is(.cardBox-bottompadded.cardBox, .characterSplitPart) > .cardScalable .indicator:is(.countIndicator, .playedIndicator) {
+  html.kefin-css-jf-indicators :is(.cardBox-bottompadded.cardBox, .characterSplitPart) > .cardScalable .indicator:is(.countIndicator, .playedIndicator) {
     border-top-right-radius: calc(var(--rounded-cards) - 1px) !important;
   }
 }

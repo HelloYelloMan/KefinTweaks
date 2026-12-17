@@ -12,6 +12,63 @@
     const ERR = (...args) => console.error('[KefinTweaks SkinManager]', ...args);
     
     LOG('Initializing...');
+
+    // ---- Stylesheet markers ----------------------------------------------
+    // Skin CSS that only applies alongside another stylesheet (a Jellyfish
+    // option, an optional include, a Vault Tweaks feature) gates on a class on
+    // <html> set here, never on `html:has(link[href*=...])`, for two reasons
+    // seen in Chromium. Cost: `href` is on every card's title link, and a
+    // trace of a library scroll showed whole-document restyles "affected by
+    // :has()" as cards streamed in (65-105ms each, 2026-12-16). Correctness:
+    // the match is not reliably redone when the <link> arrives; on 2026-12-17
+    // `html:has(link[data-vt-css=...lucideIcons.css])` matched when asked,
+    // yet the gated filter was not on any button. A class changes only when a
+    // matching <link> comes or goes. Set here rather than in injector.js: a
+    // baked KefinTweaks-injector entry never runs injector.js.
+    const CSS_MARKERS = [
+        ['kefin-css-jf-enhanced', l => (l.getAttribute('href') || '').includes('n00bcodr/Jellyfish/jellyfin-enhanced.css')],
+        ['kefin-css-jf-slideshow', l => (l.getAttribute('href') || '').includes('n00bcodr/Jellyfish/slideshow')],
+        ['kefin-css-jf-lite', l => (l.getAttribute('href') || '').includes('n00bcodr/Jellyfish/lite.css')],
+        ['kefin-css-jf-indicators', l => (l.getAttribute('href') || '').includes('Jellyfish/indicators.css')],
+        ['kefin-css-episode-grid', l => (l.getAttribute('href') || '').includes('global/episodeGrid.css')],
+        ['kefin-css-vt-lucide', l => l.getAttribute('data-vt-css') === 'features/lucideIcons.css'],
+    ];
+    function syncCssMarkers() {
+        const root = document.documentElement;
+        if (!root) return;
+        const links = document.getElementsByTagName('link');
+        for (const [cls, test] of CSS_MARKERS) {
+            let on = false;
+            for (const l of links) { if (test(l)) { on = true; break; } }
+            if (root.classList.contains(cls) !== on) root.classList.toggle(cls, on);
+        }
+    }
+    // Links live in <head> (Vault Tweaks) and as <body>'s own children
+    // (jellyfin-web's #cssTheme is there, and the skin and its includes go in
+    // after it). <body> is watched one level deep only: links are never nested
+    // further, and its subtree changes on every card.
+    (function watchCssMarkers() {
+        if (!document.head || !document.body) {
+            document.addEventListener('DOMContentLoaded', watchCssMarkers, { once: true });
+            return;
+        }
+        syncCssMarkers();
+        const linkAttrs = { attributes: true, attributeFilter: ['href', 'data-vt-css'] };
+        const observer = new MutationObserver(syncCssMarkers);
+        observer.observe(document.head, { childList: true, subtree: true, ...linkAttrs });
+        observer.observe(document.body, { childList: true });
+        // A body link whose href changes in place (the skin's cssTheme swap).
+        const watchBodyLinks = () => {
+            for (const l of document.body.children) {
+                if (l.tagName === 'LINK' && !l.__kefinCssMarkerWatched) {
+                    l.__kefinCssMarkerWatched = true;
+                    observer.observe(l, linkAttrs);
+                }
+            }
+        };
+        watchBodyLinks();
+        new MutationObserver(watchBodyLinks).observe(document.body, { childList: true });
+    })();
     
     // Configuration from user config
     let SKINS_CONFIG = [];

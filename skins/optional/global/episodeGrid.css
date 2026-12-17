@@ -18,7 +18,14 @@
  *  - Columns by width: as many as fit at 24rem or more, one on a phone.
  *
  * Only an item page's list of large-image items: a season's episodes (and a
- * series' episode list where a skin draws one). */
+ * series' episode list where a skin draws one).
+ *
+ * One :has(), on the list itself; every rule inside it is anchored on the
+ * large-image item instead, which says the same thing. A :has() per rule made
+ * each one a candidate for Blink to re-check on every element inserted
+ * anywhere in the page (2026-12-16). The item's and its content's rules are
+ * two classes lighter than they were; every computed style on a season page
+ * stayed the same (2026-12-17). */
 
 #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) {
   --kt-eg-radius: var(--rounded-cards, .6em);
@@ -28,7 +35,7 @@
   align-items: stretch;
 }
 
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) > .listItem.listItem-largeImage {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage {
   margin: 0 !important;
   padding: .5em !important;
   border-radius: var(--kt-eg-radius) !important;
@@ -42,7 +49,7 @@
   --indicator-size: unset;
 }
 
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) > .listItem.listItem-largeImage > .listItem-content {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage > .listItem-content {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: .5em;
@@ -54,7 +61,7 @@
 }
 
 /* The thumbnail: first row, both columns. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listItemImage.listItemImage-large {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItem-content > .listItemImage.listItemImage-large {
   grid-column: 1 / -1;
   grid-row: 1;
   width: 100% !important;
@@ -75,7 +82,7 @@
  * later, wins: the bar became a 0px flex item beside the play button, in the
  * thumbnail's top right (Overlord, The Bloody Valkyrie, 33% watched). The
  * skin's inset, height and rounding (Jellyfish: .5em .8em, 8px) are kept. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemImage > .listItemProgressBar {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemImage > .listItemProgressBar {
   position: absolute !important;
   left: 0;
   right: 0;
@@ -85,22 +92,22 @@
 }
 
 /* The text block's lines join the card's grid. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listItemBody {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItem-content > .listItemBody {
   display: contents !important;
 }
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > * {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemBody > * {
   grid-column: 1 / -1;
   min-width: 0;
   margin: 0;
   padding-inline: .25em;
 }
 /* Title and runtime line: left column, beside the buttons. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItemBodyText:first-child {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemBody > .listItemBodyText:first-child {
   grid-column: 1;
   grid-row: 2;
   align-self: end;
 }
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItemMediaInfo {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemBody > .listItemMediaInfo {
   grid-column: 1;
   grid-row: 3;
   align-self: start;
@@ -108,7 +115,7 @@
   row-gap: .1em;
 }
 /* "Ends at 20:48" wraps as one piece, not a word to a line. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemMediaInfo > .mediaInfoItem {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemMediaInfo > .mediaInfoItem {
   white-space: nowrap;
 }
 /* The overview: full width under them, cut to three lines with an ellipsis
@@ -122,13 +129,13 @@
  * clamp's display must stay inside the same widths, or it un-hides the other
  * copy: on a phone both showed, the clamped one above the full one
  * (2026-12-16). `not all and` keeps exactly 50em hidden for both, as there. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItem-overview {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemBody > .listItem-overview {
   grid-row: 4;
   height: auto !important;
   max-height: none !important;
   margin-top: .35em;
 }
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-bottomoverview {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItem-bottomoverview {
   height: auto !important;
   max-height: none !important;
   /* A flex item of the card's column: overflow: hidden lets flex shrink it
@@ -138,16 +145,16 @@
   padding-inline: .25em;
 }
 @media not all and (max-width: 50em) {
-  #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItemBody > .listItem-overview {
+  #itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItemBody > .listItem-overview {
     display: -webkit-box !important;
   }
 }
 @media not all and (min-width: 50em) {
-  #itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-bottomoverview {
+  #itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItem-bottomoverview {
     display: -webkit-box !important;
   }
 }
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) :is(.listItem-overview, .listItem-bottomoverview) {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage :is(.listItem-overview, .listItem-bottomoverview) {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
@@ -155,15 +162,15 @@
 }
 /* The overview is paragraphs: no browser margin above the first or below
  * the last, which opened a gap under the runtime line. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) :is(.listItem-overview, .listItem-bottomoverview) p:first-child {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage :is(.listItem-overview, .listItem-bottomoverview) p:first-child {
   margin-top: 0;
 }
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) :is(.listItem-overview, .listItem-bottomoverview) p:last-child {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage :is(.listItem-overview, .listItem-bottomoverview) p:last-child {
   margin-bottom: 0;
 }
 
 /* The buttons: right column, level with the title and runtime lines. */
-#itemDetailPage .vertical-list:has(> .listItem.listItem-largeImage) .listItem-content > .listViewUserDataButtons {
+#itemDetailPage .vertical-list > .listItem.listItem-largeImage .listItem-content > .listViewUserDataButtons {
   grid-column: 2;
   grid-row: 2 / span 2;
   align-self: center;

@@ -112,7 +112,7 @@ Jellyfin core or KefinTweaks itself:
 | `.verticalSection.emby-scroller-container` | KefinTweaks — `cardBuilder.js` builds the row |
 | `.spotlight-section` | KefinTweaks |
 | `--kefin-home-row-height` | KefinTweaks — `cardBuilder.js` publishes it |
-| `html.kefin-blink` | KefinTweaks — `injector.js` sets it |
+| `html.kefin-blink` | KefinTweaks — `injector.js` and `scripts/utils.js` set it (a baked loader never runs injector.js) |
 
 So it applies under any skin, or none, and is registered in `globalOptionalIncludes`.
 
@@ -181,3 +181,14 @@ they are free — no visual or behavioural change:
   immediately
 - replacing document-scope and per-card `:has()` selectors with marker classes and
   ancestor scoping
+- (2026-12-16/17) jellyfish-kefin.css's `html:has(link[...])` gates became `html.kefin-css-*`
+  classes that skinManager.js keeps in step with the `<link>`s (head and body). Chromium
+  restyled the whole document "affected by :has()" as cards streamed in, and did not
+  reliably redo the match when a link arrived (the Lucide gate stayed off on 12-17).
+  Also: episodeGrid.css down to one `:has()`; the 4:3 item-page rule on `.par-130`..`169`
+  instead of `[class*="par-13"]`; the Lucide icons filter (an SVG filter + two shadows,
+  ~1 s of a 9 s library scroll on all 500 overlay buttons) only on a card whose overlay
+  shows; `html.kefin-blink` set by utils.js too, since a baked loader never runs
+  injector.js. Library scroll 2026-12-16: 3.3-3.8 s in long frames -> 0.35 s. On 12-17 the
+  server measured 0.47 s itself, with the Lucide gate stale (no filter) and the live
+  injector.js path taken; the rest of 12-16's cost is not explained (see the handoff)

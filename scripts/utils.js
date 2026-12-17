@@ -11,7 +11,27 @@
     const ERR = (...args) => console.error('[KefinTweaks Utils]', ...args);
     
     LOG('Initializing');
-    
+
+    // Engine class (html.kefin-blink, window.KefinTweaksIsBlink), as injector.js
+    // sets it. A baked KefinTweaks-injector entry loads the scripts itself and
+    // never runs injector.js, so without this the class was never set on such a
+    // server: Performance Mode (chromiumPerf.css) and cardBuilder's image
+    // fetchPriority were silently off (found 2026-12-16). utils.js loads first
+    // on both paths; the test matches injector.js's.
+    if (typeof window.KefinTweaksIsBlink !== 'boolean') {
+        window.KefinTweaksIsBlink = (function () {
+            try {
+                const brands = navigator.userAgentData && navigator.userAgentData.brands;
+                if (Array.isArray(brands)) return brands.some(b => b && b.brand === 'Chromium');
+            } catch (e) { /* fall through to the user agent */ }
+            const ua = navigator.userAgent || '';
+            return /Chrome|Chromium|CriOS|Edg|OPR/.test(ua) && !/Firefox|FxiOS/.test(ua);
+        })();
+    }
+    if (window.KefinTweaksIsBlink && document.documentElement) {
+        document.documentElement.classList.add('kefin-blink');
+    }
+
     // Store the original onViewShow function
     let originalOnViewShow = null;
     const state = {
