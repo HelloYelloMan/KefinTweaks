@@ -18,5 +18,5 @@ His decision, 2026-12-17: "id prefer the rewrite and then I test it and see if I
 - [x] #perf Check each rule still applies where it should, then re-time GitS collection → first film. 2026-12-17:
   - same elements, old vs new, on fixtures from the real markup: ours 2=2, recording 4=4, JE 1=1 (one page) and 0=0 (more pages), Media Bar 0/2/0 = 0/2/0;
   - collection → first film 344-383ms, frame 77ms (was 688-830ms, frame ~385ms).
-- [ ] #perf Deploy for his test
-- [ ] #perf His test: keep or revert
+- [x] #perf Deploy for his test. 2026-12-17: 89493df, token 89493df43333. Live, headless: collection → first film 308-419ms, frame ~76ms; all four sheets respelled.
+- [ ] #perf #pending His test in his Chromium browsers: keep or revert (waits on him)
