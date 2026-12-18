@@ -5727,6 +5727,10 @@
         if (!id || typeof ApiClient === 'undefined' || !ApiClient.serverAddress) return '';
         const tag = item.ImageTags?.Primary;
         const size = modern ? 'fillWidth=80&fillHeight=80' : 'fillWidth=80&fillHeight=80&quality=90';
+        // FORK: a song has no picture of its own; its row shows its album's cover, as Jellyfin's own rows do.
+        if (!tag && item.AlbumId && item.AlbumPrimaryImageTag) {
+            return `${ApiClient.serverAddress()}/Items/${item.AlbumId}/Images/Primary?${size}&tag=${item.AlbumPrimaryImageTag}`;
+        }
         const params = tag ? `${size}&tag=${tag}` : size;
         return `${ApiClient.serverAddress()}/Items/${id}/Images/Primary?${params}`;
     }
@@ -5770,6 +5774,10 @@
         const serverId = (typeof ApiClient !== 'undefined' && ApiClient.serverId) ? ApiClient.serverId() : (item?.ServerId || '');
         const itemId = item?.Id || '';
         const itemType = item?.Type || 'Folder';
+        // FORK: a song's row is drawn as the Songs view draws it: a tap plays from it, the artists under the
+        // title, the length, and an add-to-playlist button in place of the played mark.
+        const isSong = itemType === 'Audio';
+        const rowAction = isSong ? 'playallfromhere' : 'link';
         const row = document.createElement('div');
         row.className = modern ? 'listItem listItem-border MuiBox-root' : 'listItem listItem-border';
         row.setAttribute('data-serverid', serverId);
@@ -5777,11 +5785,11 @@
         row.setAttribute('data-type', itemType);
         row.setAttribute('data-mediatype', item?.MediaType || 'Unknown');
         row.setAttribute('data-isfolder', listItemIsFolder(item) ? 'true' : 'false');
-        if (!modern) row.setAttribute('data-action', 'link');
+        if (!modern) row.setAttribute('data-action', rowAction);
 
         const imageWrap = document.createElement('div');
         imageWrap.className = modern ? 'listItemImage itemAction MuiBox-root' : 'listItemImage itemAction lazy';
-        imageWrap.setAttribute('data-action', 'link');
+        imageWrap.setAttribute('data-action', rowAction);
         const imageUrl = listItemPrimaryImageUrl(item, modern);
         if (modern) {
             const frame = document.createElement('div');
@@ -5818,8 +5826,11 @@
 
         const body = document.createElement('div');
         body.className = modern ? 'listItemBody itemAction MuiBox-root' : 'listItemBody itemAction';
-        body.setAttribute('data-action', 'link');
+        body.setAttribute('data-action', rowAction);
         const name = item?.Name || 'Unknown';
+        const artists = isSong
+            ? ((item.ArtistItems || []).map((a) => a.Name).filter(Boolean).join(', ') || (item.Artists || []).join(', '))
+            : '';
         if (modern) {
             const nameWrap = document.createElement('div');
             nameWrap.className = 'MuiBox-root';
@@ -5833,6 +5844,14 @@
             bdi.textContent = name;
             heading.appendChild(bdi);
             nameWrap.appendChild(heading);
+            if (artists) {
+                const line = document.createElement('div');
+                line.className = 'secondary listItemBodyText MuiBox-root';
+                const artistBdi = document.createElement('bdi');
+                artistBdi.textContent = artists;
+                line.appendChild(artistBdi);
+                nameWrap.appendChild(line);
+            }
             body.appendChild(nameWrap);
         } else {
             const text = document.createElement('div');
@@ -5841,6 +5860,14 @@
             bdi.textContent = name;
             text.appendChild(bdi);
             body.appendChild(text);
+            if (artists) {
+                const line = document.createElement('div');
+                line.className = 'secondary listItemBodyText';
+                const artistBdi = document.createElement('bdi');
+                artistBdi.textContent = artists;
+                line.appendChild(artistBdi);
+                body.appendChild(line);
+            }
         }
         row.appendChild(body);
 
@@ -5871,6 +5898,14 @@
             stars.appendChild(document.createTextNode(String(Math.round(Number(item.CommunityRating) * 10) / 10)));
             info.appendChild(stars);
         }
+        if (isSong && item.RunTimeTicks > 0) {
+            const seconds = Math.round(item.RunTimeTicks / 1e7);
+            const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), sec = seconds % 60;
+            const length = document.createElement('div');
+            length.className = modern ? 'mediaInfoItem mediaInfoText MuiBox-root' : 'mediaInfoItem mediaInfoText';
+            length.textContent = h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+            info.appendChild(length);
+        }
         if (info.childNodes.length) row.appendChild(info);
 
         const buttons = document.createElement('div');
@@ -5899,7 +5934,18 @@
             moreBtn.setAttribute('data-action', 'menu');
             moreBtn.title = 'More';
             appendListSvg(moreBtn, 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2m0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2', 'MoreVertIcon');
-            buttons.appendChild(playedBtn);
+            if (isSong) {
+                const listBtn = document.createElement('button');
+                listBtn.type = 'button';
+                listBtn.tabIndex = 0;
+                listBtn.className = 'MuiButtonBase-root MuiIconButton-root MuiIconButton-sizeMedium paper-icon-button-light listItemButton itemAction';
+                listBtn.setAttribute('data-action', 'addtoplaylist');
+                listBtn.title = 'Add to playlist';
+                appendListSvg(listBtn, 'M14 10H3v2h11zm0-4H3v2h11zM3 16h7v-2H3zm13-2v-4h-2v4h-4v2h4v4h2v-4h4v-2z', 'PlaylistAddIcon');
+                buttons.appendChild(listBtn);
+            } else {
+                buttons.appendChild(playedBtn);
+            }
             buttons.appendChild(favBtn);
             buttons.appendChild(moreBtn);
         } else {
