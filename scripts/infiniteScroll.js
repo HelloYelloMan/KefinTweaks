@@ -55,6 +55,19 @@
         }
     };
 
+    // FORK: a modern music library's tabs other than Albums that page like it, by tab index (jellyfin-web
+    // constants/views/music.ts): Songs is a list of Audio items, sorted by SortName like the Albums tab.
+    const MODERN_MUSIC_TAB_TYPES = { 0: 'MusicAlbum', 5: 'Audio' };
+
+    function isMusicPage(page) {
+        return page === 'music' || page === 'music.html';
+    }
+
+    function tabItemTypes(page, tab, mediaConfig) {
+        if (isMusicPage(page) && isModernLibraryUi()) return MODERN_MUSIC_TAB_TYPES[tab] || null;
+        return mediaConfig.includeItemTypes;
+    }
+
     const MODERN_LIBRARY_PAGE_IDS = {
         movies: 'moviesPage',
         tv: 'tvshowsPage',
@@ -481,7 +494,8 @@
         if (!page) return null;
 
         if (isModernLibraryUi()) {
-            if (getCurrentTab() !== 0) return null;
+            const tab = getCurrentTab();
+            if (tab !== 0 && !(isMusicPage(page) && MODERN_MUSIC_TAB_TYPES[tab])) return null;
             const pageId = MODERN_LIBRARY_PAGE_IDS[page];
             if (!pageId) return null;
             return document.getElementById(pageId);
@@ -793,8 +807,9 @@
             StartIndex: startIndex,
             Limit: limit
         };
-        if (mediaConfig.includeItemTypes) {
-            apiParams.IncludeItemTypes = mediaConfig.includeItemTypes;
+        const itemTypes = tabItemTypes(page, tab, mediaConfig);
+        if (itemTypes) {
+            apiParams.IncludeItemTypes = itemTypes;
         }
 
         // Apply detected sort settings if available
