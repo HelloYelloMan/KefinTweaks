@@ -4883,7 +4883,11 @@
 
         const imageItem = item.Type === 'Timer' ? item.ProgramInfo : item;
 
-        if (hasCustomImages) {
+        if (!hasCustomImages && !item.ImageTags?.Primary && item.AlbumId && item.AlbumPrimaryImageTag) {
+            // FORK: a song has no picture of its own, so in every card format it shows its album's cover, as
+            // Jellyfin's own cards do.
+            imageUrl = `${serverAddress}/Items/${item.AlbumId}/Images/Primary?${imageParams}&quality=96&tag=${item.AlbumPrimaryImageTag}`;
+        } else if (hasCustomImages) {
             if (cardFormat === 'backdrop' || cardFormat === 'thumb' || cardFormat === 'series thumb') {
                 imageUrl = `${item.backdropUrl || item.thumbUrl || item.imageUrl || item.posterUrl || item.squareUrl}`;
             } else if (cardFormat === 'banner') {
