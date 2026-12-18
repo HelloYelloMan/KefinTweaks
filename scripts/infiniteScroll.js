@@ -29,7 +29,7 @@
             sortBy: 'SortName,ProductionYear'
         },
         'music.html': {
-            includeItemTypes: 'Music',
+            includeItemTypes: 'MusicAlbum', // the Albums tab; 'Music' is no item type, and Jellyfin answered with songs
             context: 'music',
             sortBy: 'SortName,ProductionYear'
         },
@@ -44,7 +44,7 @@
             sortBy: 'SortName,ProductionYear'
         },
         'music': {
-            includeItemTypes: 'Music',
+            includeItemTypes: 'MusicAlbum', // the Albums tab; 'Music' is no item type, and Jellyfin answered with songs
             context: 'music',
             sortBy: 'SortName,ProductionYear'
         },
