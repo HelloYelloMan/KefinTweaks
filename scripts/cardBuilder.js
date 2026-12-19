@@ -4876,6 +4876,14 @@
             cardUrl = `#/list.html?genreId=${item.Id}&serverId=${serverId}${parentParam}`;
         }
 
+        // FORK: a studio opens its list of the library's items, as Jellyfin's own card does (appRouter
+        // getRouteUrl); it has no details page. A studio carries no backdrop list, so the backdrop format reads
+        // it with ?. (a Studios view's next rows threw there).
+        if (!item.cardUrl && itemType === 'Studio') {
+            const libraryId = (window.location.hash.match(/topParentId=([^&]+)/) || [])[1];
+            cardUrl = `#/list?studioId=${item.Id}&serverId=${serverId}${libraryId ? `&parentId=${libraryId}` : ''}`;
+        }
+
         let imageUrl = '';
 
         const hasCustomImages =
@@ -4907,7 +4915,7 @@
                 imageUrl = `${serverAddress}/Items/${item.ParentThumbItemId}/Images/Thumb?${imageParams}&quality=96&tag=${item.ParentThumbImageTag}`;
             } else if (useParentCard && item.SeriesPrimaryImageTag) {
                 imageUrl = `${serverAddress}/Items/${item.SeriesId}/Images/Primary?${imageParams}&quality=96&tag=${item.SeriesPrimaryImageTag}`;
-            } else if (item.BackdropImageTags[0]) {
+            } else if (item.BackdropImageTags?.[0]) {
                 imageUrl = `${serverAddress}/Items/${item.Id}/Images/Backdrop?${imageParams}&quality=96&tag=${item.BackdropImageTags[0]}`;
             } else if (item.ParentBackdropImageTags && item.ParentBackdropImageTags[0]) {
                 imageUrl = `${serverAddress}/Items/${item.ParentBackdropItemId}/Images/Backdrop?${imageParams}&quality=96&tag=${item.ParentBackdropImageTags[0]}`;
