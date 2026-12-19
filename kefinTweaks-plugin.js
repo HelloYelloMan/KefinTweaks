@@ -7,6 +7,70 @@
 
     console.log('[KefinTweaks Installer] Initializing...');
 
+    // FORK: infinite scroll (scripts/infiniteScroll.js) asks for a library view's next rows with the request the
+    // page made for its first ones, so every view keeps its own endpoint, item type, sort, filters and letter.
+    // Recorded here, at the bootstrap, because a library page opened by a reload asks before the scripts load.
+    // Only a paged item list is kept (a StartIndex or Limit on an item endpoint), newest last, a few at a time.
+    (function recordPagedItemRequests() {
+        if (window.KefinPagedItemRequests) return;
+        const seen = [];
+        window.KefinPagedItemRequests = seen;
+        const ENDPOINT = /\/(?:Users\/[^/?]+\/)?(?:Items|Artists(?:\/AlbumArtists)?|Persons|Studios|Genres|MusicGenres|LiveTv\/Channels)(?:\?|$)/i;
+        const PAGED = /[?&](?:startIndex|limit)=/i;
+        function wanted(url) {
+            return typeof url === 'string' && ENDPOINT.test(url) && PAGED.test(url);
+        }
+        function keep(url, data) {
+            if (!data || !Array.isArray(data.Items) || !data.Items.length) return;
+            let absolute = url;
+            try { absolute = new URL(url, window.location.href).href; } catch (e) { /* keep as given */ }
+            seen.push({
+                url: absolute,
+                firstId: data.Items[0]?.Id || null,
+                count: data.Items.length,
+                total: typeof data.TotalRecordCount === 'number' ? data.TotalRecordCount : null,
+                at: Date.now()
+            });
+            if (seen.length > 12) seen.splice(0, seen.length - 12);
+        }
+        const open = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (method, url) {
+            this.__kefinPagedUrl = String(method || 'GET').toUpperCase() === 'GET' && wanted(String(url)) ? String(url) : null;
+            return open.apply(this, arguments);
+        };
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function () {
+            if (this.__kefinPagedUrl) {
+                const url = this.__kefinPagedUrl;
+                this.addEventListener('load', () => {
+                    if (this.status !== 200) return;
+                    try {
+                        const data = this.responseType === 'json' ? this.response
+                            : (this.responseType === '' || this.responseType === 'text') ? JSON.parse(this.responseText) : null;
+                        keep(url, data);
+                    } catch (e) { /* not JSON; not a list */ }
+                });
+            }
+            return send.apply(this, arguments);
+        };
+        if (typeof window.fetch === 'function') {
+            const fetchOriginal = window.fetch;
+            window.fetch = function (input, init) {
+                const url = typeof input === 'string' ? input
+                    : (input instanceof URL ? input.href : (input && input.url) || '');
+                const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                const promise = fetchOriginal.apply(this, arguments);
+                if (method === 'GET' && wanted(url)) {
+                    promise.then((response) => {
+                        if (!response || !response.ok) return;
+                        response.clone().json().then((data) => keep(url, data)).catch(() => {});
+                    }).catch(() => {});
+                }
+                return promise;
+            };
+        }
+    })();
+
     const MODAL_ID = 'kefinTweaksSourceModal';
     let versionsCache = null;
 

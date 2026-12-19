@@ -14,7 +14,8 @@
     LOG('Initializing...');
     
     // Supported pages (same as headerTabs)
-    const SUPPORTED_PAGES = ['tv.html', 'movies.html', 'music.html', 'tv', 'movies', 'music', 'mixed'];
+    const SUPPORTED_PAGES = ['tv.html', 'movies.html', 'music.html', 'tv', 'movies', 'music', 'mixed',
+        'books', 'boxsets', 'homevideos', 'musicvideos', 'playlists', 'livetv'];
     
     // Media type configurations - Read from centralized config or use defaults
     const MEDIA_CONFIGS = {
@@ -72,7 +73,13 @@
         movies: 'moviesPage',
         tv: 'tvshowsPage',
         music: 'musicPage',
-        mixed: 'mixed'
+        mixed: 'mixed',
+        books: 'booksPage',
+        boxsets: 'boxsetsPage',
+        homevideos: 'homevideos',
+        musicvideos: 'musicvideos',
+        playlists: 'playlistsPage',
+        livetv: 'liveTvPage'
     };
     
     let userId = null;
@@ -162,7 +169,7 @@
         if (!Number.isFinite(count)) return String(value);
         return count.toLocaleString();
     }
-    const MODERN_PAGING_PAGES = ['tv', 'movies', 'music', 'mixed'];
+    const MODERN_PAGING_PAGES = ['tv', 'movies', 'music', 'mixed', 'books', 'boxsets', 'homevideos', 'musicvideos', 'playlists', 'livetv'];
     let pagingObserver = null;
     let pagingApplyScheduled = false;
 
@@ -494,8 +501,7 @@
         if (!page) return null;
 
         if (isModernLibraryUi()) {
-            const tab = getCurrentTab();
-            if (tab !== 0 && !(isMusicPage(page) && MODERN_MUSIC_TAB_TYPES[tab])) return null;
+            // Every tab: getContainer decides whether the open view is one infinite scroll can continue.
             const pageId = MODERN_LIBRARY_PAGE_IDS[page];
             if (!pageId) return null;
             return document.getElementById(pageId);
@@ -661,14 +667,95 @@
         LOG('Updated pagination display:', { currentItemsCount, totalCount, showTotalOnly });
     }
 
+    /* FORK: the request the page made for the rows in this container (kefinTweaks-plugin.js records every paged
+     * item request): the newest whose first item is the container's first row and which returned no more rows than
+     * the container holds. Its URL is the view's own query, so the next rows are asked for with it. */
+    function replayFor(container) {
+        const log = window.KefinPagedItemRequests;
+        if (!container || !Array.isArray(log) || !log.length) return null;
+        const first = container.querySelector('[data-id]')?.getAttribute('data-id');
+        if (!first) return null;
+        const shown = renderedItemCount(container);
+        for (let i = log.length - 1; i >= 0; i--) {
+            const entry = log[i];
+            if (entry.firstId === first && entry.count <= shown) return entry;
+        }
+        return null;
+    }
+
+    // A modern view's own tab whose query the fork can build without a recorded request (the old per-tab list).
+    function hasBuiltQuery() {
+        const page = getCurrentPage();
+        const tab = getCurrentTab();
+        const mediaConfig = MEDIA_CONFIGS[page];
+        if (!mediaConfig) return false;
+        if (isMusicPage(page)) return !!MODERN_MUSIC_TAB_TYPES[tab];
+        return tab === 0;
+    }
+
     function getContainer() {
         const activeTab = getLibraryViewRoot();
         if (!activeTab) return null;
+
+        if (isModernLibraryUi()) {
+            // The view's grid or list (jellyfin-web ItemsView), never a Suggestions row.
+            const containers = Array.from(activeTab.querySelectorAll('.itemsContainer.vertical-wrap, .itemsContainer.vertical-list'));
+            const replayed = containers.find((c) => replayFor(c));
+            if (replayed) return replayed;
+            return hasBuiltQuery() ? (containers[0] || null) : null;
+        }
 
         const container = activeTab.querySelector(".itemsContainer");
         if (!container) return null;
 
         return container;
+    }
+
+    function urlParam(url, name) {
+        const lower = name.toLowerCase();
+        for (const [key, value] of url.searchParams) {
+            if (key.toLowerCase() === lower) return value;
+        }
+        return null;
+    }
+
+    function setUrlParam(url, name, value) {
+        const lower = name.toLowerCase();
+        const keys = [...url.searchParams.keys()].filter((key) => key.toLowerCase() === lower);
+        const key = keys[0] || name;
+        keys.forEach((k) => url.searchParams.delete(k));
+        if (value != null && value !== '') url.searchParams.set(key, String(value));
+    }
+
+    /* The next rows of a recorded view: its URL from the first row not shown. A letter from the alpha picker is
+     * widened over the letters after it as the built query does (showFollowingAlphaLetters); # stays as the
+     * page asked. */
+    function replayRequest(entry, container) {
+        const base = new URL(entry.url);
+        const shown = renderedItemCount(container);
+        const pageStart = Number(urlParam(base, 'startIndex') || 0);
+        const pageLimit = Number(urlParam(base, 'limit') || 0);
+        const sortBy = urlParam(base, 'sortBy') || '';
+        const sortOrder = urlParam(base, 'sortOrder') || '';
+        const letter = urlParam(base, 'nameStartsWith') || '';
+        const random = /random/i.test(sortBy);
+        let alphaQuery = { mode: 'none', startIndex: pageStart + shown };
+        if (/^[a-zA-Z]$/.test(letter)) {
+            const widened = resolveAlphaQuery(letter, sortBy.split(',')[0], sortOrder, pageStart + shown);
+            if (widened.mode !== 'exact') alphaQuery = widened;
+        }
+        const build = (query) => {
+            const url = new URL(base.href);
+            setUrlParam(url, 'startIndex', query.startIndex);
+            if (query.mode !== 'none') {
+                setUrlParam(url, 'nameStartsWith', query.nameStartsWith || null);
+                setUrlParam(url, 'nameStartsWithOrGreater', query.nameStartsWithOrGreater || null);
+                setUrlParam(url, 'nameLessThan', query.nameLessThan || null);
+            }
+            if (!pageLimit) setUrlParam(url, 'limit', limit);
+            return url.href;
+        };
+        return { alphaQuery, build, random, pageLimit: pageLimit || limit };
     }
 
     /**
@@ -773,8 +860,18 @@
             return;
         }
 
-        const mediaConfig = MEDIA_CONFIGS[page];
-        if (!mediaConfig) {
+        const mediaConfig = MEDIA_CONFIGS[page] || { includeItemTypes: null, context: page, sortBy: 'SortName' };
+        const replayEntry = isModernLibraryUi() ? replayFor(getContainer()) : null;
+        const replay = replayEntry ? replayRequest(replayEntry, getContainer()) : null;
+        if (replay?.random) {
+            // A random order is drawn afresh by every request; the next rows would repeat the ones shown.
+            hasMore = false;
+            loading = false;
+            isRequestInProgress = false;
+            hideLoadingIndicator();
+            return;
+        }
+        if (!replay && !MEDIA_CONFIGS[page]) {
             WARN("No media configuration found for page:", page);
             loading = false;
             isRequestInProgress = false;
@@ -840,15 +937,17 @@
         const nameStartsWith = alphaPicker.value
             || (!alphaPicker.sawPicker && sortSettings?.nameStartsWith)
             || '';
-        let alphaQuery = resolveAlphaQuery(nameStartsWith, apiParams.SortBy, apiParams.SortOrder, startIndex);
-        applyAlphaQuery(apiParams, alphaQuery);
-        LOG('Alpha query:', alphaQuery);
+        let alphaQuery = replay ? replay.alphaQuery
+            : resolveAlphaQuery(nameStartsWith, apiParams.SortBy, apiParams.SortOrder, startIndex);
+        if (!replay) applyAlphaQuery(apiParams, alphaQuery);
+        LOG('Alpha query:', alphaQuery, replay ? 'replaying the page request' : 'built query');
 
         try {
             let fetchAnotherRange = true;
             while (fetchAnotherRange) {
                 fetchAnotherRange = false;
-                const url = ApiClient.getUrl("Users/" + ApiClient.getCurrentUserId() + "/Items", apiParams);
+                const url = replay ? replay.build(alphaQuery)
+                    : ApiClient.getUrl("Users/" + ApiClient.getCurrentUserId() + "/Items", apiParams);
                 LOG('Loading more items:', { page, tab, startIndex: alphaQuery.startIndex, limit, url, mode: alphaQuery.mode });
 
                 const result = await ApiClient.getJSON(url);
@@ -909,7 +1008,7 @@
                     if (hashDone) {
                         hashBucketCount = queryOffset;
                         alphaQuery = { mode: 'after-hash', startIndex: 0, nameStartsWithOrGreater: 'A' };
-                        applyAlphaQuery(apiParams, alphaQuery);
+                        if (!replay) applyAlphaQuery(apiParams, alphaQuery);
                         fetchAnotherRange = true;
                         LOG('Hash bucket exhausted, continuing from A');
                         continue;
@@ -932,7 +1031,7 @@
                     });
                 } else {
                     totalRecordCount = null;
-                    hasMore = items.length >= limit;
+                    hasMore = items.length >= (replay ? replay.pageLimit : limit);
                     LOG('hasMore updated using fallback logic:', {
                         itemsLength: items.length,
                         limit,
@@ -1004,7 +1103,22 @@
         }, 100);
     }
     
+    // FORK: another view, sort or letter is a fresh list: what the last one ran out of says nothing about it.
+    let viewKey = '';
+    function noteView(container) {
+        const first = container?.querySelector('[data-id]')?.getAttribute('data-id') || '';
+        const key = `${window.location.hash}|${first}`;
+        if (key === viewKey) return;
+        viewKey = key;
+        hasMore = true;
+        totalRecordCount = null;
+        alphaRangeKey = '';
+        hashBucketCount = null;
+        retryCount = 0;
+    }
+
     function checkScrollPosition() {
+        if (!loading && !isRequestInProgress) noteView(getContainer());
         // Don't trigger if already loading, no more items, or request in progress
         if (loading || !hasMore || isScrollTriggered || isRequestInProgress) {
             return;
@@ -1097,7 +1211,7 @@
         if (page === 'tv.html' || page === 'tv' || page === 'movies.html' || page === 'movies') {
             return true;
         }
-        if (isModernLibraryUi() && (page === 'music' || page === 'mixed')) {
+        if (isModernLibraryUi() && MODERN_LIBRARY_PAGE_IDS[page]) {
             return true;
         }
 
