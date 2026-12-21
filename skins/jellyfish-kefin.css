@@ -613,3 +613,58 @@ html.kefin-css-episode-grid.kefin-css-vt-lucide #itemDetailPage .listItem-largeI
     border-top-right-radius: calc(var(--rounded-cards) - 1px) !important;
   }
 }
+
+/* Phones: the A-Z strip starts under the header and clears the grid. Jellyfin
+ * 12's strip is fixed at top: 144px, and Jellyfish sizes its letter column to
+ * 100dvh - 144px - 16px, but Jellyfish's floating header ends at 167px on
+ * every library page (measured on vault at 360, 384 and 412px wide,
+ * 2026-12-21), so the strip's top 23px sat under it. The strip is 25px wide
+ * and 4.6px from the edge, and the grid kept only Jellyfin's 13.6px of right
+ * padding, so at 412px the strip covered 16px of the right-hand covers. His
+ * report 2026-12-21 (Albums: "right up against the covers and under lapping
+ * the top section"). */
+@media (max-width: 599.95px) {
+  .alphaPicker-fixed-right.MuiBox-root {
+    top: 175px;
+  }
+  .alphaPicker-fixed-right.MuiBox-root .MuiToggleButtonGroup-vertical {
+    --alpha-room: calc(100vh - 175px - 16px);
+  }
+  @supports (height: 100dvh) {
+    .alphaPicker-fixed-right.MuiBox-root .MuiToggleButtonGroup-vertical {
+      --alpha-room: calc(100dvh - 175px - 16px);
+    }
+  }
+  body:has(.alphaPicker-fixed-right) .itemsContainer.vertical-wrap {
+    padding-right: 38px;
+  }
+}
+
+/* Albums three a row on a phone, like posters. Below 500px Jellyfin's
+ * card.scss makes a square card 50% wide and a poster 33.3%, so Albums
+ * showed two a row where Shows shows three (his rule, 2026-12-21: on mobile
+ * three a row, as ElegantFin). Default and Abyss get this from their kgrid
+ * block; Jellyfish has none. */
+@media (max-width: 31.24em) {
+  .itemsContainer.vertical-wrap > .card.squareCard {
+    width: 33.333333%;
+  }
+}
+
+/* An album with no backdrop starts under the header. Jellyfish gives the
+ * mobile backdrop 50vh whatever it holds, and no album on vault has one
+ * (0 of 215, 2026-12-21), so every album page opened on half a screen of
+ * nothing (his report: "a large gap at the top"). jellyfin-web marks no
+ * class for it: the backdrop just never gets a background-image. Only album
+ * pages (a square cover and a track list): on a series page the backdrop is
+ * unset while its picture loads, and hiding it would make the page jump.
+ * The cover is pinned above the ribbon's top edge, so the ribbon moves down
+ * 2em to keep it clear of the floating header. */
+@media (orientation: portrait) {
+  .layout-mobile #itemDetailPage:has(.detailImageContainer .squareCard):has(.listItem[data-type="Audio"]) > .itemBackdrop:not([style*="url("]) {
+    display: none;
+  }
+  .layout-mobile #itemDetailPage:has(.detailImageContainer .squareCard):has(.listItem[data-type="Audio"]):has(> .itemBackdrop:not([style*="url("])) .detailRibbon {
+    margin-top: 2em !important;
+  }
+}
