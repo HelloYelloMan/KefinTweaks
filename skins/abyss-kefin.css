@@ -394,8 +394,9 @@ html.layout-desktop[dir="ltr"] .itemsContainer > .card > .cardBox {
  * picks these sizes up as it does ElegantFin's.
  *
  * On a phone the third column would run under the A-Z strip (Jellyfin 12 no
- * longer reserves room for it), so the grid gives up 1.75em there while the
- * strip is on the page -- more than the other skins, since Abyss draws the strip wider (26px against 19). */
+ * longer reserves room for it), so the grid gives up 0.81em there while the
+ * strip is on the page, 3px clear of it. Abyss pads each letter 7.5px a side (a 26px strip against
+ * Default's 18), so on a phone that padding is cut to 3.5px, as narrow as the others. Letters sit as far from the covers as the covers sit from each other (8px; his question 2026-12-21, "Why is the gap between the alphabet and the cards so large?" -- it was 18px). */
 .itemsContainer.vertical-wrap {
 	--kgrid-cols: 3;
 	--kgrid-gap: 1em;
@@ -423,9 +424,12 @@ html.layout-desktop[dir="ltr"] .itemsContainer > .card > .cardBox {
 @media (min-width: 300.001em) { .itemsContainer.vertical-wrap { --kgrid-cols: 16; } }
 @media not all and (orientation: landscape) and (max-height: 40em) {
 	.layout-mobile .padded-bottom-page:has(> .alphaPicker-fixed-right) > .itemsContainer.vertical-wrap {
-		--kgrid-reserve: 1.75em;
+		--kgrid-reserve: 0.81em;
 		padding-right: calc(var(--kgrid-side) + var(--kgrid-reserve)) !important;
 	}
+}
+.layout-mobile .alphaPicker-fixed-right .MuiPaper-root .MuiButtonBase-root {
+	padding: 0 3.5px;
 }
 .itemsContainer.vertical-wrap > .card.portraitCard,
 .itemsContainer.vertical-wrap > .card.squareCard {

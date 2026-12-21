@@ -35,8 +35,8 @@
  * Music library, 2026-12-21).
  *
  * On a phone the third column would run under the A-Z strip (Jellyfin 12 no
- * longer reserves room for it), so the grid gives up 1.25em there while the
- * strip is on the page. */
+ * longer reserves room for it), so the grid gives up 0.83em there while the
+ * strip is on the page: just the strip, 2px from it. Letters sit as far from the covers as the covers sit from each other (8px at 384px; his question 2026-12-21, "Why is the gap between the alphabet and the cards so large?" -- it was 14px). */
 .itemsContainer.vertical-wrap {
 	--kgrid-cols: 3;
 	--kgrid-gap: 1em;
@@ -64,7 +64,7 @@
 @media (min-width: 300.001em) { .itemsContainer.vertical-wrap { --kgrid-cols: 16; } }
 @media not all and (orientation: landscape) and (max-height: 40em) {
 	.layout-mobile .padded-bottom-page:has(> .alphaPicker-fixed-right) > .itemsContainer.vertical-wrap {
-		--kgrid-reserve: 1.25em;
+		--kgrid-reserve: 0.83em;
 		padding-right: calc(var(--kgrid-side) + var(--kgrid-reserve)) !important;
 	}
 }

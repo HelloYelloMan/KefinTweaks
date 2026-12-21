@@ -622,7 +622,10 @@ html.kefin-css-episode-grid.kefin-css-vt-lucide #itemDetailPage .listItem-largeI
  * and 4.6px from the edge, and the grid kept only Jellyfin's 13.6px of right
  * padding, so at 412px the strip covered 16px of the right-hand covers. His
  * report 2026-12-21 (Albums: "right up against the covers and under lapping
- * the top section"). */
+ * the top section"). The grid's 21px of right padding puts the letters 17px
+ * from the covers, the space between two covers here (its cardBox margin). It
+ * was 38px, 34px from the letters: "Why is the gap between the alphabet and the
+ * cards so large?", 2026-12-21. */
 @media (max-width: 599.95px) {
   .alphaPicker-fixed-right.MuiBox-root {
     top: 175px;
@@ -636,7 +639,7 @@ html.kefin-css-episode-grid.kefin-css-vt-lucide #itemDetailPage .listItem-largeI
     }
   }
   body:has(.alphaPicker-fixed-right) .itemsContainer.vertical-wrap {
-    padding-right: 38px;
+    padding-right: 21px;
   }
 }
 
