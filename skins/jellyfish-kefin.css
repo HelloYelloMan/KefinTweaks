@@ -650,21 +650,3 @@ html.kefin-css-episode-grid.kefin-css-vt-lucide #itemDetailPage .listItem-largeI
     width: 33.333333%;
   }
 }
-
-/* An album with no backdrop starts under the header. Jellyfish gives the
- * mobile backdrop 50vh whatever it holds, and no album on vault has one
- * (0 of 215, 2026-12-21), so every album page opened on half a screen of
- * nothing (his report: "a large gap at the top"). jellyfin-web marks no
- * class for it: the backdrop just never gets a background-image. Only album
- * pages (a square cover and a track list): on a series page the backdrop is
- * unset while its picture loads, and hiding it would make the page jump.
- * The cover is pinned above the ribbon's top edge, so the ribbon moves down
- * 2em to keep it clear of the floating header. */
-@media (orientation: portrait) {
-  .layout-mobile #itemDetailPage:has(.detailImageContainer .squareCard):has(.listItem[data-type="Audio"]) > .itemBackdrop:not([style*="url("]) {
-    display: none;
-  }
-  .layout-mobile #itemDetailPage:has(.detailImageContainer .squareCard):has(.listItem[data-type="Audio"]):has(> .itemBackdrop:not([style*="url("])) .detailRibbon {
-    margin-top: 2em !important;
-  }
-}
