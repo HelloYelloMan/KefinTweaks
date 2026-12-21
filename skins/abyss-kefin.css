@@ -427,12 +427,14 @@ html.layout-desktop[dir="ltr"] .itemsContainer > .card > .cardBox {
 		padding-right: calc(var(--kgrid-side) + var(--kgrid-reserve)) !important;
 	}
 }
-.itemsContainer.vertical-wrap > .card.portraitCard {
+.itemsContainer.vertical-wrap > .card.portraitCard,
+.itemsContainer.vertical-wrap > .card.squareCard {
 	box-sizing: border-box;
 	padding: var(--kgrid-pad);
 	width: calc((100vw - var(--kgrid-pad)*2 - var(--kgrid-side)*2 - var(--kgrid-reserve)) / var(--kgrid-cols) - var(--kgrid-gap)) !important;
 }
-.itemsContainer.vertical-wrap > .card.portraitCard > .cardBox {
+.itemsContainer.vertical-wrap > .card.portraitCard > .cardBox,
+.itemsContainer.vertical-wrap > .card.squareCard > .cardBox {
 	margin-left: 0 !important;
 	margin-right: 0 !important;
 }

@@ -29,6 +29,11 @@
  * Poster Aspect measures its row height from a probe card in this grid, so it
  * picks these sizes up as it does ElegantFin's.
  *
+ * Square cards (albums, playlists, music artists) take the same columns: with
+ * only portrait cards sized here, an album kept Jellyfin's 50% and the gap
+ * pushed every second one to a new row, one album a row on a phone (sandbox
+ * Music library, 2026-12-21).
+ *
  * On a phone the third column would run under the A-Z strip (Jellyfin 12 no
  * longer reserves room for it), so the grid gives up 1.25em there while the
  * strip is on the page. */
@@ -63,12 +68,14 @@
 		padding-right: calc(var(--kgrid-side) + var(--kgrid-reserve)) !important;
 	}
 }
-.itemsContainer.vertical-wrap > .card.portraitCard {
+.itemsContainer.vertical-wrap > .card.portraitCard,
+.itemsContainer.vertical-wrap > .card.squareCard {
 	box-sizing: border-box;
 	padding: var(--kgrid-pad);
 	width: calc((100vw - var(--kgrid-pad)*2 - var(--kgrid-side)*2 - var(--kgrid-reserve)) / var(--kgrid-cols) - var(--kgrid-gap)) !important;
 }
-.itemsContainer.vertical-wrap > .card.portraitCard > .cardBox {
+.itemsContainer.vertical-wrap > .card.portraitCard > .cardBox,
+.itemsContainer.vertical-wrap > .card.squareCard > .cardBox {
 	margin-left: 0 !important;
 	margin-right: 0 !important;
 }
