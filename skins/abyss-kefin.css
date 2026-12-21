@@ -675,3 +675,12 @@ html:is(.layout-desktop, .layout-tablet, .layout-mobile) :is(#castContent, #gues
     -webkit-line-clamp: 8;
   }
 }
+
+/* Library pages on a phone: no gap over the grid (2026-12-21, "abyss having the gap on the top of the album page").
+ * abyss.css pads a tabbed page by 8.5em for jellyfin-web's old phone header, where the tabs took their own row under
+ * the icons. Jellyfin 12.4's header already holds the page below itself (the page starts at the header's 157px
+ * bottom on the Albums tab), so those 122px were empty space between the toolbar and the first row, as the Default
+ * skin shows with no padding there. The home page keeps it: the media bar fills that space. */
+.layout-mobile .libraryPage.withTabs:not(.noSecondaryNavPage):not(.homePage) {
+  padding-top: 0 !important;
+}
