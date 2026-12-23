@@ -31,7 +31,10 @@
  * section", rather than :only-child: the Collection Sections As Rows feature
  * puts its row beside the (hidden) original section, so the section is no
  * longer the only child. Both are hidden, the row with !important because it
- * carries an inline display: block, as the season row it copies does. */
-.itemDetailPage:not(.hide) .collectionItems:has(> .verticalSection:not([data-kefin-section-row]) > .itemsContainer > .card:only-child):not(:has(> .verticalSection:not([data-kefin-section-row]) ~ .verticalSection:not([data-kefin-section-row]))) > .verticalSection {
+ * carries an inline display: block, as the season row it copies does.
+ *
+ * Vault Tweaks' Item Rows (Soundtracks) stay: they are about the work, not its
+ * contents, and sit in .collectionItems only to line up with its rows. */
+.itemDetailPage:not(.hide) .collectionItems:has(> .verticalSection:not([data-kefin-section-row]) > .itemsContainer > .card:only-child):not(:has(> .verticalSection:not([data-kefin-section-row]) ~ .verticalSection:not([data-kefin-section-row]))) > .verticalSection:not([data-vt-item-row]) {
     display: none !important;
 }
