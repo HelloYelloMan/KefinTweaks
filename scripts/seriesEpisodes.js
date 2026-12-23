@@ -368,11 +368,20 @@
         if (radius === '50%' || parseFloat(radius) > 100) chip.style.borderRadius = '1em';
     }
 
+    // The episodes row on a page, known by the mount only insertEpisodesHost
+    // makes. Not by .series-episodes-section alone: Vault Tweaks' rows (its
+    // Soundtracks row) carry that class so skins style them alike, and one that
+    // was on the page first was taken for the episodes row, which was then
+    // never drawn.
+    function findEpisodesHost(page) {
+        return page?.querySelector('.series-episodes-section > .series-episodes-mount')?.parentElement || null;
+    }
+
     function insertEpisodesHost(activePage) {
         const nextUpSection = activePage.querySelector('.nextUpSection');
         const detailPageContent = activePage.querySelector('.detailPageContent');
 
-        let host = activePage.querySelector('.series-episodes-section');
+        let host = findEpisodesHost(activePage);
         if (host) {
             if (!getEpisodesMount(host)) {
                 const mount = document.createElement('div');
@@ -710,7 +719,7 @@
             return;
         }
 
-        if (activePage.querySelector('.series-episodes-section')) {
+        if (findEpisodesHost(activePage)) {
             LOG('Episodes section already rendered, skipping');
             return;
         }
@@ -953,7 +962,7 @@
         // Already processed for this series on this page instance
         if (activePage.dataset.seriesEpisodesItemId === seriesId
             && (activePage.dataset.seriesEpisodesProcessed === 'true'
-                || activePage.querySelector('.series-episodes-section'))) {
+                || findEpisodesHost(activePage))) {
             LOG('Series page already processed for this item, skipping');
             return;
         }
@@ -1097,7 +1106,7 @@
     }
 
     async function verifyNextUpItem(seriesId) {
-        const host = document.querySelector('.libraryPage:not(.hide) .series-episodes-section');
+        const host = findEpisodesHost(document.querySelector('.libraryPage:not(.hide)'));
         if (!host) {
             LOG('Episodes row not found, skipping Next Up check');
             return;
@@ -1132,7 +1141,7 @@
                 const activePage = document.querySelector('.libraryPage:not(.hide)');
                 if (!activePage) return;
 
-                const existingSection = activePage.querySelector('.series-episodes-section');
+                const existingSection = findEpisodesHost(activePage);
                 const processedForId = activePage.dataset.seriesEpisodesItemId;
 
                 // Only treat as already done when this page was processed for the current item
