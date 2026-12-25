@@ -1279,16 +1279,128 @@
         }, 200);
     }
 
+    /* FORK: Back to the item that was opened. The library page is built afresh on Back (the modern one is a React
+     * route, torn down when an item opens), showing its first page only, so the rows scrolled in were gone and so
+     * was the place. The item clicked is kept for its history entry -- its id and where it stood on screen -- and
+     * coming back to that entry loads on, as scrolling would, until it is there, then puts it back where it stood.
+     * His words, 2026-12-24: "just store the item that was clicked on, and when you go back, it reconstructs the
+     * infinite scroll to that item and puts you there". The sort and filters need no keeping: the page keeps them.
+     * Kept by the page's URL (history.state is null on these pages, so there is no entry key) and used only when
+     * the page was reached by Back or Forward: opening the library afresh, a pushState, starts at the top as before. */
+    const RETURN_KEY = 'kefinInfiniteScrollReturn';
+    const RETURN_KEEP = 10;
+    const RETURN_TIMEOUT_MS = 20000;
+
+    let reachedByPop = false;
+    window.addEventListener('popstate', () => { reachedByPop = true; });
+    const pushState = window.history.pushState;
+    window.history.pushState = function () {
+        reachedByPop = false;
+        return pushState.apply(this, arguments);
+    };
+
+    function historyEntryKey() {
+        return window.location.hash || null;
+    }
+
+    function readReturns() {
+        try {
+            const list = JSON.parse(sessionStorage.getItem(RETURN_KEY) || '[]');
+            return Array.isArray(list) ? list : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function writeReturns(list) {
+        try {
+            sessionStorage.setItem(RETURN_KEY, JSON.stringify(list.slice(-RETURN_KEEP)));
+        } catch (e) {
+            // Storage refused (private window, quota): Back just starts at the top, as it did.
+        }
+    }
+
+    // A grid's card is a child of the container; a modern list's row is a .listItem inside it.
+    function itemOf(container, node) {
+        let item = node;
+        while (item && item.parentElement !== container && !(item.classList && item.classList.contains('listItem'))) {
+            item = item.parentElement;
+        }
+        return item && container.contains(item) && item.getAttribute('data-id') ? item : null;
+    }
+
+    function itemNodeIn(container, id) {
+        return container.querySelector(`:scope > [data-id="${id}"], .listItem[data-id="${id}"]`);
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!isInfiniteScrollEnabled()) return;
+        const key = historyEntryKey();
+        const container = key && getContainer();
+        const item = container && e.target instanceof Element && container.contains(e.target) && itemOf(container, e.target);
+        if (!item) return;
+        const list = readReturns().filter((r) => r.key !== key);
+        list.push({ key, id: item.getAttribute('data-id'), top: Math.round(item.getBoundingClientRect().top) });
+        writeReturns(list);
+    }, true);
+
+    let restoring = null;
+    async function returnToClickedItem() {
+        const key = historyEntryKey();
+        const entry = reachedByPop && key && readReturns().find((r) => r.key === key);
+        if (!entry || restoring === key) return;
+        restoring = key;
+        const until = Date.now() + RETURN_TIMEOUT_MS;
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const here = () => historyEntryKey() === key;
+        try {
+            // The page's own first page.
+            let container = null;
+            while (here() && Date.now() < until) {
+                container = getContainer();
+                if (container && renderedItemCount(container) > 0) break;
+                await wait(100);
+            }
+            if (!container || !here()) return;
+            noteView(container);
+            let node = itemNodeIn(container, entry.id);
+            while (!node && hasMore && here() && Date.now() < until) {
+                if (loading || isRequestInProgress) {
+                    await wait(50);
+                } else {
+                    const before = renderedItemCount(container);
+                    await loadMore();
+                    container = getContainer() || container;
+                    if (renderedItemCount(container) === before && !loading && !isRequestInProgress) break;
+                }
+                node = itemNodeIn(container, entry.id);
+            }
+            if (!node || !here()) return;
+            const place = () => {
+                const y = window.scrollY + node.getBoundingClientRect().top - entry.top;
+                window.scrollTo(0, Math.max(0, y));
+            };
+            place();
+            // The page may still settle its own scroll on the next frames.
+            requestAnimationFrame(() => requestAnimationFrame(place));
+            LOG('Returned to the clicked item', entry.id, 'after', renderedItemCount(container), 'rows');
+        } finally {
+            restoring = null;
+        }
+    }
+
     function startInfiniteScrollHook() {
         const utils = window.KefinTweaksUtils;
         if (!utils?.onViewPage) {
             setTimeout(startInfiniteScrollHook, 500);
             return;
         }
-        utils.onViewPage(() => {
+        const onView = () => {
             armLibraryPageInit();
-        }, { pages: SUPPORTED_PAGES });
-        armLibraryPageInit();
+            if (isInfiniteScrollEnabled()) returnToClickedItem().catch((err) => ERR('Return to item failed:', err));
+        };
+        utils.onViewPage(onView, { pages: SUPPORTED_PAGES });
+        onView();
     }
 
     startInfiniteScrollHook();
